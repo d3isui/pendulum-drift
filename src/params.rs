@@ -1,0 +1,1373 @@
+//! All user-facing parameters, enums, scales and the pendulum/trigger math shared
+//! by the audio engine and the visuals (so both always agree on what happens when).
+
+use serde::{Deserialize, Serialize};
+
+pub const MAX_PENDULUMS: usize = 64;
+
+macro_rules! labeled_enum {
+    ($name:ident { $($v:ident => $l:expr),+ $(,)? }) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        pub enum $name { $($v),+ }
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$v),+];
+            pub fn label(self) -> &'static str {
+                match self { $($name::$v => $l),+ }
+            }
+        }
+    };
+}
+
+
+// ---------------------------------------------------------------- trigger / collision
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TriggerMode {
+    BothWalls,
+    LeftWall,
+    RightWall,
+    Center,
+    WallsAndCenter,
+}
+
+impl TriggerMode {
+    pub const ALL: [TriggerMode; 5] = [
+        TriggerMode::BothWalls,
+        TriggerMode::LeftWall,
+        TriggerMode::RightWall,
+        TriggerMode::Center,
+        TriggerMode::WallsAndCenter,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            TriggerMode::BothWalls => "Collide: both walls",
+            TriggerMode::LeftWall => "Collide: left wall",
+            TriggerMode::RightWall => "Collide: right wall",
+            TriggerMode::Center => "Center crossing",
+            TriggerMode::WallsAndCenter => "Walls + center",
+        }
+    }
+    /// (triggers per oscillation, phase offset in oscillations).
+    /// A trigger happens whenever `q = (p - offset) * per` crosses an integer,
+    /// where `p` is the pendulum phase measured in oscillations.
+    pub fn spec(self) -> (f64, f64) {
+        match self {
+            TriggerMode::BothWalls => (2.0, 0.0),
+            TriggerMode::RightWall => (1.0, 0.0),
+            TriggerMode::LeftWall => (1.0, 0.5),
+            TriggerMode::Center => (2.0, 0.25),
+            TriggerMode::WallsAndCenter => (4.0, 0.0),
+        }
+    }
+}
+
+// ---------------------------------------------------------------- scales
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScaleKind {
+    Major,
+    NaturalMinor,
+    Dorian,
+    Phrygian,
+    Lydian,
+    Mixolydian,
+    Locrian,
+    HarmonicMinor,
+    MelodicMinor,
+    PentatonicMajor,
+    PentatonicMinor,
+    Blues,
+    WholeTone,
+    Hirajoshi,
+    InSen,
+    Iwato,
+    Yo,
+    Egyptian,
+    Pelog,
+    DoubleHarmonic,
+    HungarianMinor,
+    Prometheus,
+    LydianDominant,
+    Chromatic,
+    Fifths,
+    Octaves,
+}
+
+impl ScaleKind {
+    pub const ALL: [ScaleKind; 26] = [
+        ScaleKind::Major,
+        ScaleKind::NaturalMinor,
+        ScaleKind::Dorian,
+        ScaleKind::Phrygian,
+        ScaleKind::Lydian,
+        ScaleKind::Mixolydian,
+        ScaleKind::Locrian,
+        ScaleKind::HarmonicMinor,
+        ScaleKind::MelodicMinor,
+        ScaleKind::PentatonicMajor,
+        ScaleKind::PentatonicMinor,
+        ScaleKind::Blues,
+        ScaleKind::WholeTone,
+        ScaleKind::Hirajoshi,
+        ScaleKind::InSen,
+        ScaleKind::Iwato,
+        ScaleKind::Yo,
+        ScaleKind::Egyptian,
+        ScaleKind::Pelog,
+        ScaleKind::DoubleHarmonic,
+        ScaleKind::HungarianMinor,
+        ScaleKind::Prometheus,
+        ScaleKind::LydianDominant,
+        ScaleKind::Chromatic,
+        ScaleKind::Fifths,
+        ScaleKind::Octaves,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            ScaleKind::Major => "Major (Ionian)",
+            ScaleKind::NaturalMinor => "Natural minor (Aeolian)",
+            ScaleKind::Dorian => "Dorian",
+            ScaleKind::Phrygian => "Phrygian",
+            ScaleKind::Lydian => "Lydian",
+            ScaleKind::Mixolydian => "Mixolydian",
+            ScaleKind::Locrian => "Locrian",
+            ScaleKind::HarmonicMinor => "Harmonic minor",
+            ScaleKind::MelodicMinor => "Melodic minor",
+            ScaleKind::PentatonicMajor => "Pentatonic major",
+            ScaleKind::PentatonicMinor => "Pentatonic minor",
+            ScaleKind::Blues => "Blues",
+            ScaleKind::WholeTone => "Whole tone",
+            ScaleKind::Hirajoshi => "Hirajoshi",
+            ScaleKind::InSen => "In Sen",
+            ScaleKind::Iwato => "Iwato",
+            ScaleKind::Yo => "Yo",
+            ScaleKind::Egyptian => "Egyptian (suspended)",
+            ScaleKind::Pelog => "Pelog (approx.)",
+            ScaleKind::DoubleHarmonic => "Double harmonic",
+            ScaleKind::HungarianMinor => "Hungarian minor",
+            ScaleKind::Prometheus => "Prometheus",
+            ScaleKind::LydianDominant => "Lydian dominant",
+            ScaleKind::Chromatic => "Chromatic",
+            ScaleKind::Fifths => "Stacked fifths",
+            ScaleKind::Octaves => "Octaves only",
+        }
+    }
+    /// Semitone offsets within one octave (first is always 0).
+    pub fn intervals(self) -> &'static [i32] {
+        match self {
+            ScaleKind::Major => &[0, 2, 4, 5, 7, 9, 11],
+            ScaleKind::NaturalMinor => &[0, 2, 3, 5, 7, 8, 10],
+            ScaleKind::Dorian => &[0, 2, 3, 5, 7, 9, 10],
+            ScaleKind::Phrygian => &[0, 1, 3, 5, 7, 8, 10],
+            ScaleKind::Lydian => &[0, 2, 4, 6, 7, 9, 11],
+            ScaleKind::Mixolydian => &[0, 2, 4, 5, 7, 9, 10],
+            ScaleKind::Locrian => &[0, 1, 3, 5, 6, 8, 10],
+            ScaleKind::HarmonicMinor => &[0, 2, 3, 5, 7, 8, 11],
+            ScaleKind::MelodicMinor => &[0, 2, 3, 5, 7, 9, 11],
+            ScaleKind::PentatonicMajor => &[0, 2, 4, 7, 9],
+            ScaleKind::PentatonicMinor => &[0, 3, 5, 7, 10],
+            ScaleKind::Blues => &[0, 3, 5, 6, 7, 10],
+            ScaleKind::WholeTone => &[0, 2, 4, 6, 8, 10],
+            ScaleKind::Hirajoshi => &[0, 2, 3, 7, 8],
+            ScaleKind::InSen => &[0, 1, 5, 7, 10],
+            ScaleKind::Iwato => &[0, 1, 5, 6, 10],
+            ScaleKind::Yo => &[0, 2, 5, 7, 9],
+            ScaleKind::Egyptian => &[0, 2, 5, 7, 10],
+            ScaleKind::Pelog => &[0, 1, 3, 7, 8],
+            ScaleKind::DoubleHarmonic => &[0, 1, 4, 5, 7, 8, 11],
+            ScaleKind::HungarianMinor => &[0, 2, 3, 6, 7, 8, 11],
+            ScaleKind::Prometheus => &[0, 2, 4, 6, 9, 10],
+            ScaleKind::LydianDominant => &[0, 2, 4, 6, 7, 9, 10],
+            ScaleKind::Chromatic => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+            ScaleKind::Fifths => &[0, 7],
+            ScaleKind::Octaves => &[0],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tuning {
+    Equal,
+    Just,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoteOrder {
+    SlowIsLow,
+    SlowIsHigh,
+    Zigzag,
+    Shuffled,
+}
+
+impl NoteOrder {
+    pub const ALL: [NoteOrder; 4] = [
+        NoteOrder::SlowIsLow,
+        NoteOrder::SlowIsHigh,
+        NoteOrder::Zigzag,
+        NoteOrder::Shuffled,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            NoteOrder::SlowIsLow => "Slowest = lowest",
+            NoteOrder::SlowIsHigh => "Slowest = highest",
+            NoteOrder::Zigzag => "Zigzag",
+            NoteOrder::Shuffled => "Shuffled",
+        }
+    }
+}
+
+// ---------------------------------------------------------------- instruments
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InstrumentKind {
+    SineBell,
+    Kalimba,
+    Marimba,
+    Vibraphone,
+    Glockenspiel,
+    ElectricPiano,
+    Celesta,
+    ToyPiano,
+    MusicBox,
+    WindChimes,
+    TubularBell,
+    ChurchBell,
+    Gong,
+    Gamelan,
+    Crotales,
+    Cowbell,
+    TinCan,
+    SteelPan,
+    Handpan,
+    TongueDrum,
+    SingingBowl,
+    Crystal,
+    TappedBottle,
+    IceInGlass,
+    WineGlass,
+    PvcSlap,
+    Boomwhacker,
+    BambooChimes,
+    Woodblock,
+    SlitDrum,
+    Guiro,
+    BallBearing,
+    MarbleBowl,
+    PingPong,
+    SpinningCoin,
+    WaterDrop,
+    BlownBottle,
+    Ocarina,
+    PanFlute,
+    SoftFlute,
+    AeolianPipe,
+    BowedBowl,
+    MusicalSaw,
+    Waterphone,
+    Harp,
+    Koto,
+    Pizzicato,
+    RubberBand,
+    RulerTwang,
+    JawHarp,
+    SoftPad,
+    ChipPulse,
+    Theremin,
+    Sample,
+}
+
+impl InstrumentKind {
+    pub const ALL: [InstrumentKind; 54] = [
+        InstrumentKind::SineBell,
+        InstrumentKind::Kalimba,
+        InstrumentKind::Marimba,
+        InstrumentKind::Vibraphone,
+        InstrumentKind::Glockenspiel,
+        InstrumentKind::ElectricPiano,
+        InstrumentKind::Celesta,
+        InstrumentKind::ToyPiano,
+        InstrumentKind::MusicBox,
+        InstrumentKind::WindChimes,
+        InstrumentKind::TubularBell,
+        InstrumentKind::ChurchBell,
+        InstrumentKind::Gong,
+        InstrumentKind::Gamelan,
+        InstrumentKind::Crotales,
+        InstrumentKind::Cowbell,
+        InstrumentKind::TinCan,
+        InstrumentKind::SteelPan,
+        InstrumentKind::Handpan,
+        InstrumentKind::TongueDrum,
+        InstrumentKind::SingingBowl,
+        InstrumentKind::Crystal,
+        InstrumentKind::TappedBottle,
+        InstrumentKind::IceInGlass,
+        InstrumentKind::WineGlass,
+        InstrumentKind::PvcSlap,
+        InstrumentKind::Boomwhacker,
+        InstrumentKind::BambooChimes,
+        InstrumentKind::Woodblock,
+        InstrumentKind::SlitDrum,
+        InstrumentKind::Guiro,
+        InstrumentKind::BallBearing,
+        InstrumentKind::MarbleBowl,
+        InstrumentKind::PingPong,
+        InstrumentKind::SpinningCoin,
+        InstrumentKind::WaterDrop,
+        InstrumentKind::BlownBottle,
+        InstrumentKind::Ocarina,
+        InstrumentKind::PanFlute,
+        InstrumentKind::SoftFlute,
+        InstrumentKind::AeolianPipe,
+        InstrumentKind::BowedBowl,
+        InstrumentKind::MusicalSaw,
+        InstrumentKind::Waterphone,
+        InstrumentKind::Harp,
+        InstrumentKind::Koto,
+        InstrumentKind::Pizzicato,
+        InstrumentKind::RubberBand,
+        InstrumentKind::RulerTwang,
+        InstrumentKind::JawHarp,
+        InstrumentKind::SoftPad,
+        InstrumentKind::ChipPulse,
+        InstrumentKind::Theremin,
+        InstrumentKind::Sample,
+    ];
+    pub const CATEGORIES: [&'static str; 9] = ["Keys & mallets", "Bells & metal", "Glass", "Wood & pipes", "Bouncing & rattling", "Blown & bowed", "Plucked & twangy", "Synth", "Your sample"];
+    pub fn label(self) -> &'static str {
+        match self {
+            InstrumentKind::SineBell => "Sine bell",
+            InstrumentKind::Kalimba => "Kalimba",
+            InstrumentKind::Marimba => "Marimba",
+            InstrumentKind::Vibraphone => "Vibraphone",
+            InstrumentKind::Glockenspiel => "Glockenspiel",
+            InstrumentKind::ElectricPiano => "Electric piano",
+            InstrumentKind::Celesta => "Celesta",
+            InstrumentKind::ToyPiano => "Toy piano",
+            InstrumentKind::MusicBox => "Music box",
+            InstrumentKind::WindChimes => "Wind chimes",
+            InstrumentKind::TubularBell => "Tubular bell",
+            InstrumentKind::ChurchBell => "Church bell",
+            InstrumentKind::Gong => "Gong",
+            InstrumentKind::Gamelan => "Gamelan bonang",
+            InstrumentKind::Crotales => "Crotales",
+            InstrumentKind::Cowbell => "Cowbell",
+            InstrumentKind::TinCan => "Tin can",
+            InstrumentKind::SteelPan => "Steel pan",
+            InstrumentKind::Handpan => "Handpan",
+            InstrumentKind::TongueDrum => "Steel tongue drum",
+            InstrumentKind::SingingBowl => "Singing bowl (struck)",
+            InstrumentKind::Crystal => "Crystal glass",
+            InstrumentKind::TappedBottle => "Bottle tapped with a spoon",
+            InstrumentKind::IceInGlass => "Ice cubes in a glass",
+            InstrumentKind::WineGlass => "Rubbed wine glass",
+            InstrumentKind::PvcSlap => "PVC pipe slap",
+            InstrumentKind::Boomwhacker => "Boomwhacker",
+            InstrumentKind::BambooChimes => "Bamboo chimes",
+            InstrumentKind::Woodblock => "Woodblock",
+            InstrumentKind::SlitDrum => "Slit log drum",
+            InstrumentKind::Guiro => "Guiro scrape",
+            InstrumentKind::BallBearing => "Ball bearing on steel",
+            InstrumentKind::MarbleBowl => "Marble in a glass bowl",
+            InstrumentKind::PingPong => "Ping-pong ball",
+            InstrumentKind::SpinningCoin => "Spinning coin",
+            InstrumentKind::WaterDrop => "Water drop",
+            InstrumentKind::BlownBottle => "Glass bottle (blown)",
+            InstrumentKind::Ocarina => "Ocarina",
+            InstrumentKind::PanFlute => "Pan flute",
+            InstrumentKind::SoftFlute => "Soft flute",
+            InstrumentKind::AeolianPipe => "Aeolian wind pipe",
+            InstrumentKind::BowedBowl => "Bowed singing bowl",
+            InstrumentKind::MusicalSaw => "Musical saw",
+            InstrumentKind::Waterphone => "Waterphone",
+            InstrumentKind::Harp => "Harp",
+            InstrumentKind::Koto => "Koto pluck",
+            InstrumentKind::Pizzicato => "Pizzicato strings",
+            InstrumentKind::RubberBand => "Rubber band",
+            InstrumentKind::RulerTwang => "Ruler twanged on a desk",
+            InstrumentKind::JawHarp => "Jaw harp",
+            InstrumentKind::SoftPad => "Soft pad",
+            InstrumentKind::ChipPulse => "Chip pulse",
+            InstrumentKind::Theremin => "Theremin",
+            InstrumentKind::Sample => "Your sample...",
+        }
+    }
+    pub fn category(self) -> &'static str {
+        match self {
+            InstrumentKind::SineBell => "Keys & mallets",
+            InstrumentKind::Kalimba => "Keys & mallets",
+            InstrumentKind::Marimba => "Keys & mallets",
+            InstrumentKind::Vibraphone => "Keys & mallets",
+            InstrumentKind::Glockenspiel => "Keys & mallets",
+            InstrumentKind::ElectricPiano => "Keys & mallets",
+            InstrumentKind::Celesta => "Keys & mallets",
+            InstrumentKind::ToyPiano => "Keys & mallets",
+            InstrumentKind::MusicBox => "Keys & mallets",
+            InstrumentKind::WindChimes => "Bells & metal",
+            InstrumentKind::TubularBell => "Bells & metal",
+            InstrumentKind::ChurchBell => "Bells & metal",
+            InstrumentKind::Gong => "Bells & metal",
+            InstrumentKind::Gamelan => "Bells & metal",
+            InstrumentKind::Crotales => "Bells & metal",
+            InstrumentKind::Cowbell => "Bells & metal",
+            InstrumentKind::TinCan => "Bells & metal",
+            InstrumentKind::SteelPan => "Bells & metal",
+            InstrumentKind::Handpan => "Bells & metal",
+            InstrumentKind::TongueDrum => "Bells & metal",
+            InstrumentKind::SingingBowl => "Bells & metal",
+            InstrumentKind::Crystal => "Glass",
+            InstrumentKind::TappedBottle => "Glass",
+            InstrumentKind::IceInGlass => "Glass",
+            InstrumentKind::WineGlass => "Glass",
+            InstrumentKind::PvcSlap => "Wood & pipes",
+            InstrumentKind::Boomwhacker => "Wood & pipes",
+            InstrumentKind::BambooChimes => "Wood & pipes",
+            InstrumentKind::Woodblock => "Wood & pipes",
+            InstrumentKind::SlitDrum => "Wood & pipes",
+            InstrumentKind::Guiro => "Wood & pipes",
+            InstrumentKind::BallBearing => "Bouncing & rattling",
+            InstrumentKind::MarbleBowl => "Bouncing & rattling",
+            InstrumentKind::PingPong => "Bouncing & rattling",
+            InstrumentKind::SpinningCoin => "Bouncing & rattling",
+            InstrumentKind::WaterDrop => "Bouncing & rattling",
+            InstrumentKind::BlownBottle => "Blown & bowed",
+            InstrumentKind::Ocarina => "Blown & bowed",
+            InstrumentKind::PanFlute => "Blown & bowed",
+            InstrumentKind::SoftFlute => "Blown & bowed",
+            InstrumentKind::AeolianPipe => "Blown & bowed",
+            InstrumentKind::BowedBowl => "Blown & bowed",
+            InstrumentKind::MusicalSaw => "Blown & bowed",
+            InstrumentKind::Waterphone => "Blown & bowed",
+            InstrumentKind::Harp => "Plucked & twangy",
+            InstrumentKind::Koto => "Plucked & twangy",
+            InstrumentKind::Pizzicato => "Plucked & twangy",
+            InstrumentKind::RubberBand => "Plucked & twangy",
+            InstrumentKind::RulerTwang => "Plucked & twangy",
+            InstrumentKind::JawHarp => "Plucked & twangy",
+            InstrumentKind::SoftPad => "Synth",
+            InstrumentKind::ChipPulse => "Synth",
+            InstrumentKind::Theremin => "Synth",
+            InstrumentKind::Sample => "Your sample",
+        }
+    }
+    /// A comfortable register for single-note sample export.
+    pub fn natural_midi(self) -> i32 {
+        use InstrumentKind::*;
+        match self {
+            ChurchBell | Gong | TubularBell | BowedBowl | SingingBowl | SlitDrum | Boomwhacker | PvcSlap => 48,
+            Glockenspiel | Crotales | WindChimes | IceInGlass | SpinningCoin | TappedBottle | MusicBox | Celesta | ToyPiano | BallBearing => 72,
+            WaterDrop | PingPong | MarbleBowl | WineGlass | Cowbell | TinCan | Woodblock => 67,
+            _ => 60,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PanMode {
+    Spread,
+    CollisionSide,
+    Mono,
+}
+
+impl PanMode {
+    pub const ALL: [PanMode; 3] = [PanMode::Spread, PanMode::CollisionSide, PanMode::Mono];
+    pub fn label(self) -> &'static str {
+        match self {
+            PanMode::Spread => "Spread by pendulum",
+            PanMode::CollisionSide => "Follow collision side",
+            PanMode::Mono => "Centered",
+        }
+    }
+}
+
+// ---------------------------------------------------------------- drone
+
+labeled_enum!(DroneTimbre {
+    Warm => "Warm saws",
+    Pure => "Pure sines",
+    Organ => "Organ",
+    Shimmer => "Shimmer",
+    Supersaw => "Supersaw pad",
+    Hollow => "Hollow pulse (PWM)",
+    Choir => "Choir (formants)",
+    Strings => "String ensemble",
+    Glass => "Glass harmonics",
+    FmBell => "FM bell pad",
+    Wind => "Whistling wind",
+    Tanpura => "Tanpura",
+    Bowed => "Bowed strings",
+    Sample => "Your sample (drone)",
+});
+
+impl DroneTimbre {
+    /// What the "Character" knob does for this source.
+    pub fn character_help(self) -> &'static str {
+        match self {
+            DroneTimbre::Warm => "Character: saw brightness / sub-octave blend",
+            DroneTimbre::Pure => "Character: amount of slow beating between voices",
+            DroneTimbre::Organ => "Character: drawbars, from soft flute to full organ",
+            DroneTimbre::Shimmer => "Character: level of the upper octaves",
+            DroneTimbre::Supersaw => "Character: extra detune spread",
+            DroneTimbre::Hollow => "Character: pulse width and PWM depth",
+            DroneTimbre::Choir => "Character: vowel (A - E - I - O - U)",
+            DroneTimbre::Strings => "Character: ensemble vibrato depth",
+            DroneTimbre::Glass => "Character: level of the inharmonic partials",
+            DroneTimbre::FmBell => "Character: FM brightness (modulation index)",
+            DroneTimbre::Wind => "Character: whistle focus (breathy to pure)",
+            DroneTimbre::Tanpura => "Character: jawari buzz",
+            DroneTimbre::Bowed => "Character: bow pressure",
+            DroneTimbre::Sample => "Character: grain window softness / loop brightness",
+        }
+    }
+}
+
+labeled_enum!(DroneChord {
+    Root => "Root + low octave",
+    Fifth => "Root + fifth",
+    Open => "Open fifth (1-5-8)",
+    Octaves => "Octaves (1-8-15)",
+    Sus2 => "Sus2",
+    Sus4 => "Sus4",
+    Major => "Major triad",
+    Minor => "Minor triad",
+    Maj7 => "Major 7th",
+    Min7 => "Minor 7th",
+    Add9 => "Add 9",
+    Quartal => "Quartal (stacked 4ths)",
+    Stack => "Stacked (1-5-9-12)",
+    Cluster => "Scale cluster (1-2-3)",
+    ScaleTriad => "Scale triad",
+    ScaleSeventh => "Scale 7th chord",
+});
+
+impl DroneChord {
+    /// Semitones above the drone tonic for this chord built on scale degree `degree` (0 = tonic).
+    pub fn semitones(self, scale: ScaleKind, degree: usize) -> Vec<i32> {
+        let iv = scale.intervals();
+        let deg = |d: usize| iv[d % iv.len()] + 12 * (d / iv.len()) as i32;
+        let root = deg(degree);
+        let diatonic = |steps: &[usize]| steps.iter().map(|s| deg(degree + s)).collect::<Vec<i32>>();
+        let fixed = |v: &[i32]| v.iter().map(|x| root + x).collect::<Vec<i32>>();
+        match self {
+            DroneChord::Root => fixed(&[0, -12]),
+            DroneChord::Fifth => fixed(&[0, 7]),
+            DroneChord::Open => fixed(&[0, 7, 12]),
+            DroneChord::Octaves => fixed(&[0, 12, 24]),
+            DroneChord::Sus2 => fixed(&[0, 2, 7]),
+            DroneChord::Sus4 => fixed(&[0, 5, 7]),
+            DroneChord::Major => fixed(&[0, 4, 7]),
+            DroneChord::Minor => fixed(&[0, 3, 7]),
+            DroneChord::Maj7 => fixed(&[0, 4, 7, 11]),
+            DroneChord::Min7 => fixed(&[0, 3, 7, 10]),
+            DroneChord::Add9 => fixed(&[0, 4, 7, 14]),
+            DroneChord::Quartal => fixed(&[0, 5, 10, 15]),
+            DroneChord::Stack => fixed(&[0, 7, 14, 19]),
+            DroneChord::Cluster => diatonic(&[0, 1, 2]),
+            DroneChord::ScaleTriad => diatonic(&[0, 2, 4]),
+            DroneChord::ScaleSeventh => diatonic(&[0, 2, 4, 6]),
+        }
+    }
+}
+
+labeled_enum!(DroneVoicing {
+    Close => "Close",
+    Open => "Open (alternate tones up an octave)",
+    Drop => "Drop (upper tones down an octave)",
+    Wide => "Wide (fanned over 3 octaves)",
+});
+
+impl DroneVoicing {
+    pub fn apply(self, tones: &mut [i32]) {
+        let n = tones.len();
+        for (k, t) in tones.iter_mut().enumerate() {
+            match self {
+                DroneVoicing::Close => {}
+                DroneVoicing::Open => {
+                    if k % 2 == 1 {
+                        *t += 12;
+                    }
+                }
+                DroneVoicing::Drop => {
+                    if k > 0 && k + 1 == n {
+                        *t -= 12;
+                    }
+                }
+                DroneVoicing::Wide => *t += 12 * (k as i32).min(2),
+            }
+        }
+    }
+}
+
+labeled_enum!(DroneProgression {
+    Static => "Static (always the tonic)",
+    OneFour => "I - IV",
+    OneFive => "I - V",
+    Classic => "I - V - vi - IV",
+    Dreamy => "I - vi - IV - V",
+    Descending => "Stepping down (I - vii - vi - v)",
+    Climbing => "Climbing (I - ii - iii - IV)",
+    Pedal => "Pedal (I - ii - I - IV)",
+    Wander => "Wander (random degree)",
+});
+
+impl DroneProgression {
+    /// Scale degree (0-based) for step `step` of the progression.
+    pub fn degree(self, step: i64) -> usize {
+        let seq: &[usize] = match self {
+            DroneProgression::Static => &[0],
+            DroneProgression::OneFour => &[0, 3],
+            DroneProgression::OneFive => &[0, 4],
+            DroneProgression::Classic => &[0, 4, 5, 3],
+            DroneProgression::Dreamy => &[0, 5, 3, 4],
+            DroneProgression::Descending => &[0, 6, 5, 4],
+            DroneProgression::Climbing => &[0, 1, 2, 3],
+            DroneProgression::Pedal => &[0, 1, 0, 3],
+            DroneProgression::Wander => {
+                if step <= 0 {
+                    return 0;
+                }
+                let opts = [0usize, 2, 3, 4, 5];
+                return opts[(hit_hash(7, step, 99) * opts.len() as f32) as usize % opts.len()];
+            }
+        };
+        seq[step.rem_euclid(seq.len() as i64) as usize]
+    }
+}
+
+labeled_enum!(DroneChange {
+    EveryHalfCycle => "Every half cycle",
+    EveryCycle => "Every unison",
+    EveryTwoCycles => "Every 2 unisons",
+    EveryFourCycles => "Every 4 unisons",
+});
+
+impl DroneChange {
+    pub fn steps_per_cycle(self) -> f64 {
+        match self {
+            DroneChange::EveryHalfCycle => 2.0,
+            DroneChange::EveryCycle => 1.0,
+            DroneChange::EveryTwoCycles => 0.5,
+            DroneChange::EveryFourCycles => 0.25,
+        }
+    }
+}
+
+labeled_enum!(FilterType {
+    Lowpass => "Low-pass",
+    Bandpass => "Band-pass",
+    Highpass => "High-pass",
+    Notch => "Notch",
+});
+
+labeled_enum!(LfoShape {
+    Sine => "Sine",
+    Triangle => "Triangle",
+    Drift => "Random drift",
+    Steps => "Random steps",
+});
+
+labeled_enum!(SampleDroneMode {
+    Granular => "Granular cloud",
+    Loop => "Crossfaded loop",
+});
+
+// ---------------------------------------------------------------- visuals
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VisualPreset {
+    NestedPendulums,
+    PendulumRow3D,
+    TopDownSnake,
+    ConcentricArcs,
+    Orbits,
+    Galaxy,
+    BouncingBalls,
+    NoteRain,
+    Ripples,
+    Flower,
+    Lissajous,
+    Helix,
+    PolygonPaths,
+    Metronomes,
+    RibbonWave,
+    Mandala,
+    Clockwork,
+    Spirograph,
+    Strings,
+    Tunnel,
+    Globe,
+    Equalizer,
+    Sunburst,
+    Fireflies,
+    Atom,
+}
+
+impl VisualPreset {
+    pub const ALL: [VisualPreset; 25] = [
+        VisualPreset::NestedPendulums,
+        VisualPreset::PendulumRow3D,
+        VisualPreset::TopDownSnake,
+        VisualPreset::ConcentricArcs,
+        VisualPreset::Orbits,
+        VisualPreset::Galaxy,
+        VisualPreset::BouncingBalls,
+        VisualPreset::NoteRain,
+        VisualPreset::Ripples,
+        VisualPreset::Flower,
+        VisualPreset::Lissajous,
+        VisualPreset::Helix,
+        VisualPreset::PolygonPaths,
+        VisualPreset::Metronomes,
+        VisualPreset::RibbonWave,
+        VisualPreset::Mandala,
+        VisualPreset::Clockwork,
+        VisualPreset::Spirograph,
+        VisualPreset::Strings,
+        VisualPreset::Tunnel,
+        VisualPreset::Globe,
+        VisualPreset::Equalizer,
+        VisualPreset::Sunburst,
+        VisualPreset::Fireflies,
+        VisualPreset::Atom,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            VisualPreset::NestedPendulums => "Nested pendulums",
+            VisualPreset::PendulumRow3D => "Pendulum row (3D)",
+            VisualPreset::TopDownSnake => "Top-down snake",
+            VisualPreset::ConcentricArcs => "Concentric arcs",
+            VisualPreset::Orbits => "Orbits",
+            VisualPreset::Galaxy => "Galaxy",
+            VisualPreset::BouncingBalls => "Bouncing balls",
+            VisualPreset::NoteRain => "Note rain",
+            VisualPreset::Ripples => "Ripples",
+            VisualPreset::Flower => "Flower pulse",
+            VisualPreset::Lissajous => "Lissajous rings",
+            VisualPreset::Helix => "Double helix",
+            VisualPreset::PolygonPaths => "Polygon paths",
+            VisualPreset::Metronomes => "Metronomes",
+            VisualPreset::RibbonWave => "Ribbon wave",
+            VisualPreset::Mandala => "Mandala",
+            VisualPreset::Clockwork => "Clockwork hands",
+            VisualPreset::Spirograph => "Spirograph",
+            VisualPreset::Strings => "Plucked strings",
+            VisualPreset::Tunnel => "Tunnel (3D)",
+            VisualPreset::Globe => "Globe (3D)",
+            VisualPreset::Equalizer => "Equalizer bars",
+            VisualPreset::Sunburst => "Sunburst",
+            VisualPreset::Fireflies => "Fireflies",
+            VisualPreset::Atom => "Atom orbits",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Palette {
+    Aurora,
+    Sunset,
+    Ocean,
+    Neon,
+    Ember,
+    Forest,
+    Pastel,
+    Vapor,
+    Rainbow,
+    Moonlight,
+    Gold,
+    Mono,
+    Synthwave,
+    Ice,
+    Candy,
+    Jungle,
+    Cosmic,
+    Sakura,
+    Matrix,
+    FireIce,
+    Coral,
+    Twilight,
+}
+
+impl Palette {
+    pub const ALL: [Palette; 22] = [
+        Palette::Aurora,
+        Palette::Sunset,
+        Palette::Ocean,
+        Palette::Neon,
+        Palette::Ember,
+        Palette::Forest,
+        Palette::Pastel,
+        Palette::Vapor,
+        Palette::Rainbow,
+        Palette::Moonlight,
+        Palette::Gold,
+        Palette::Mono,
+        Palette::Synthwave,
+        Palette::Ice,
+        Palette::Candy,
+        Palette::Jungle,
+        Palette::Cosmic,
+        Palette::Sakura,
+        Palette::Matrix,
+        Palette::FireIce,
+        Palette::Coral,
+        Palette::Twilight,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Palette::Aurora => "Aurora",
+            Palette::Sunset => "Sunset",
+            Palette::Ocean => "Ocean",
+            Palette::Neon => "Neon",
+            Palette::Ember => "Ember",
+            Palette::Forest => "Forest",
+            Palette::Pastel => "Pastel",
+            Palette::Vapor => "Vaporwave",
+            Palette::Rainbow => "Rainbow",
+            Palette::Moonlight => "Moonlight",
+            Palette::Gold => "Gold leaf",
+            Palette::Mono => "Monochrome",
+            Palette::Synthwave => "Synthwave",
+            Palette::Ice => "Glacier",
+            Palette::Candy => "Candy",
+            Palette::Jungle => "Jungle",
+            Palette::Cosmic => "Cosmic",
+            Palette::Sakura => "Sakura",
+            Palette::Matrix => "Matrix",
+            Palette::FireIce => "Fire & ice",
+            Palette::Coral => "Coral reef",
+            Palette::Twilight => "Twilight",
+        }
+    }
+}
+
+
+
+labeled_enum!(BallShape {
+    Circle => "Circle",
+    Ring => "Ring",
+    Star => "Star",
+    Spark => "Spark",
+    Diamond => "Diamond",
+    Square => "Square",
+    Triangle => "Triangle",
+    Hexagon => "Hexagon",
+    Flower => "Flower",
+    Heart => "Heart",
+});
+
+labeled_enum!(BallStyle {
+    Glow => "Glow",
+    Gradient => "Gradient",
+    Glass => "Glass orb",
+    Outline => "Outline",
+    Neon => "Neon",
+    Plasma => "Plasma",
+});
+
+labeled_enum!(TrailStyle {
+    Line => "Line",
+    Ribbon => "Ribbon",
+    Comet => "Comet",
+    Dots => "Beads",
+    Rainbow => "Rainbow",
+    Smoke => "Smoke",
+});
+
+labeled_enum!(Background {
+    Gradient => "Gradient",
+    Deep => "Deep black",
+    Radial => "Radial glow",
+    Starfield => "Starfield",
+    Nebula => "Nebula",
+    Aurora => "Aurora",
+    Synthwave => "Synthwave sun",
+    Bokeh => "Bokeh",
+    Waves => "Contour waves",
+    PolarGrid => "Polar grid",
+});
+
+labeled_enum!(ColorMode {
+    ByPendulum => "By pendulum",
+    ByPitch => "By pitch",
+    ByPhase => "By swing phase",
+    CycleShift => "Shifting with cycle",
+    Rainbow => "Rainbow drift",
+    Unison => "Converge at unison",
+});
+
+labeled_enum!(Connections {
+    None => "None",
+    Neighbors => "Neighbor thread",
+    Loop => "Closed loop",
+    Constellation => "Constellation",
+    Web => "Spokes to center",
+    SyncNet => "Sync web",
+});
+
+labeled_enum!(AutoChange {
+    Off => "Off",
+    NextVisual => "Next visual",
+    RandomVisual => "Random visual",
+    ShuffleLook => "Shuffle whole look",
+    NextPalette => "Next palette",
+});
+
+// ---------------------------------------------------------------- the big struct
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Params {
+    // motion
+    pub pendulums: usize,
+    pub base_swings: u32,
+    pub spread: u32,
+    pub tempo: f32,
+    pub trigger: TriggerMode,
+    pub amplitude: f32,
+
+    // music
+    pub scale: ScaleKind,
+    pub root: i32,
+    pub octave: i32,
+    pub tuning: Tuning,
+    pub a4: f32,
+    pub note_order: NoteOrder,
+    pub shuffle_seed: u32,
+    pub probability: f32,
+    pub humanize: f32,
+    pub velocity_tilt: f32,
+    pub muted: Vec<bool>,
+
+    // instrument
+    pub instrument: InstrumentKind,
+    pub sample_path: Option<String>,
+    pub sample_root: i32,
+    pub brightness: f32,
+    pub voice_volume: f32,
+    pub max_voices: usize,
+    pub pan_mode: PanMode,
+    pub stereo_width: f32,
+
+    // envelope
+    pub attack: f32,
+    pub decay: f32,
+    pub sustain: f32,
+    pub release: f32,
+    pub note_length: f32,
+
+    // drone
+    pub drone_on: bool,
+    pub drone_volume: f32,
+    pub drone_timbre: DroneTimbre,
+    pub drone_chord: DroneChord,
+    pub drone_octave: i32,
+    pub drone_tone: f32,
+    pub drone_motion: f32,
+    pub drone_sync_swell: f32,
+    pub drone_fade: f32,
+    pub drone_unison: u32,
+    pub drone_detune: f32,
+    pub drone_width: f32,
+    pub drone_character: f32,
+    pub drone_voicing: DroneVoicing,
+    pub drone_progression: DroneProgression,
+    pub drone_change: DroneChange,
+    pub drone_glide: f32,
+    pub drone_filter: FilterType,
+    pub drone_resonance: f32,
+    pub drone_motion_rate: f32,
+    pub drone_lfo_shape: LfoShape,
+    pub drone_tremolo: f32,
+    pub drone_tremolo_rate: f32,
+    pub drone_pan_drift: f32,
+    pub drone_pan_rate: f32,
+    pub drone_pitch_drift: f32,
+    pub drone_sub: f32,
+    pub drone_air: f32,
+    pub drone_air_tone: f32,
+    pub drone_shimmer: f32,
+    pub drone_drive: f32,
+    pub drone_chorus: f32,
+    pub drone_duck: f32,
+    pub drone_reverb: f32,
+    pub drone_pluck_rate: f32,
+    pub drone_sample_path: Option<String>,
+    pub drone_sample_root: i32,
+    pub drone_sample_mode: SampleDroneMode,
+    pub drone_sample_pitched: bool,
+    pub drone_sample_layer: f32,
+    pub drone_grain_size: f32,
+    pub drone_grain_density: f32,
+    pub drone_grain_position: f32,
+    pub drone_grain_scan: f32,
+    pub drone_grain_spray: f32,
+    pub drone_grain_jitter: f32,
+    pub drone_grain_reverse: f32,
+    pub drone_loop_start: f32,
+    pub drone_loop_length: f32,
+    pub drone_loop_xfade: f32,
+
+    // fx
+    pub reverb_mix: f32,
+    pub reverb_size: f32,
+    pub reverb_damp: f32,
+    pub reverb_width: f32,
+    pub reverb_predelay: f32,
+    pub delay_mix: f32,
+    pub delay_time: f32,
+    pub delay_feedback: f32,
+    pub delay_tone: f32,
+    pub master_volume: f32,
+
+    // visuals
+    pub visual: VisualPreset,
+    pub palette: Palette,
+    pub trail: f32,
+    pub glow: f32,
+    pub ball_size: f32,
+    pub flash: f32,
+    pub rotation: f32,
+    pub polygon_sides: u32,
+    pub show_guides: bool,
+    pub show_hud: bool,
+    pub show_labels: bool,
+    pub av_offset_ms: f32,
+
+    // visual extras
+    pub ball_shape: BallShape,
+    pub ball_style: BallStyle,
+    pub shape_spin: f32,
+    pub trail_style: TrailStyle,
+    pub color_mode: ColorMode,
+    pub sparkles: f32,
+    pub sparkle_life: f32,
+    pub sparkle_gravity: f32,
+    pub shockwaves: f32,
+    pub flares: f32,
+    pub unison_burst: bool,
+    pub connections: Connections,
+    pub connection_amount: f32,
+    pub background: Background,
+    pub bg_motion: f32,
+    pub dust: f32,
+    pub vignette: f32,
+    pub audio_react: f32,
+    pub kaleidoscope: u32,
+    pub mirror: bool,
+    pub zoom: f32,
+    pub breathe: f32,
+    pub auto_rotate: f32,
+    pub auto_change: AutoChange,
+    pub show_intro: bool,
+    pub show_watermark: bool,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Params {
+            pendulums: 16,
+            base_swings: 24,
+            spread: 1,
+            tempo: 4.0,
+            trigger: TriggerMode::BothWalls,
+            amplitude: 0.85,
+
+            scale: ScaleKind::PentatonicMajor,
+            root: 2, // D
+            octave: 3,
+            tuning: Tuning::Equal,
+            a4: 440.0,
+            note_order: NoteOrder::SlowIsLow,
+            shuffle_seed: 7,
+            probability: 1.0,
+            humanize: 0.25,
+            velocity_tilt: 0.35,
+            muted: vec![false; MAX_PENDULUMS],
+
+            instrument: InstrumentKind::SineBell,
+            sample_path: None,
+            sample_root: 60,
+            brightness: 0.7,
+            voice_volume: 0.7,
+            max_voices: 96,
+            pan_mode: PanMode::Spread,
+            stereo_width: 0.8,
+
+            attack: 0.003,
+            decay: 3.5,
+            sustain: 0.0,
+            release: 1.5,
+            note_length: 0.4,
+
+            drone_on: true,
+            drone_volume: 0.35,
+            drone_timbre: DroneTimbre::Warm,
+            drone_chord: DroneChord::Open,
+            drone_octave: 2,
+            drone_tone: 0.35,
+            drone_motion: 0.3,
+            drone_sync_swell: 0.6,
+            drone_fade: 6.0,
+            drone_unison: 2,
+            drone_detune: 8.0,
+            drone_width: 0.7,
+            drone_character: 0.5,
+            drone_voicing: DroneVoicing::Close,
+            drone_progression: DroneProgression::Static,
+            drone_change: DroneChange::EveryCycle,
+            drone_glide: 3.0,
+            drone_filter: FilterType::Lowpass,
+            drone_resonance: 0.2,
+            drone_motion_rate: 0.05,
+            drone_lfo_shape: LfoShape::Sine,
+            drone_tremolo: 0.0,
+            drone_tremolo_rate: 0.2,
+            drone_pan_drift: 0.3,
+            drone_pan_rate: 0.03,
+            drone_pitch_drift: 4.0,
+            drone_sub: 0.3,
+            drone_air: 0.0,
+            drone_air_tone: 0.5,
+            drone_shimmer: 0.0,
+            drone_drive: 0.0,
+            drone_chorus: 0.3,
+            drone_duck: 0.0,
+            drone_reverb: 0.5,
+            drone_pluck_rate: 0.8,
+            drone_sample_path: None,
+            drone_sample_root: 48,
+            drone_sample_mode: SampleDroneMode::Granular,
+            drone_sample_pitched: true,
+            drone_sample_layer: 0.0,
+            drone_grain_size: 250.0,
+            drone_grain_density: 12.0,
+            drone_grain_position: 0.3,
+            drone_grain_scan: 0.05,
+            drone_grain_spray: 0.15,
+            drone_grain_jitter: 6.0,
+            drone_grain_reverse: 0.2,
+            drone_loop_start: 0.1,
+            drone_loop_length: 0.5,
+            drone_loop_xfade: 0.3,
+
+            reverb_mix: 0.45,
+            reverb_size: 0.85,
+            reverb_damp: 0.45,
+            reverb_width: 1.0,
+            reverb_predelay: 30.0,
+            delay_mix: 0.18,
+            delay_time: 420.0,
+            delay_feedback: 0.45,
+            delay_tone: 0.55,
+            master_volume: 0.8,
+
+            visual: VisualPreset::NestedPendulums,
+            palette: Palette::Aurora,
+            trail: 0.45,
+            glow: 0.6,
+            ball_size: 1.0,
+            flash: 0.6,
+            rotation: 0.0,
+            polygon_sides: 5,
+            show_guides: true,
+            show_hud: true,
+            show_labels: false,
+            av_offset_ms: 0.0,
+
+            ball_shape: BallShape::Circle,
+            ball_style: BallStyle::Glass,
+            shape_spin: 0.0,
+            trail_style: TrailStyle::Comet,
+            color_mode: ColorMode::ByPendulum,
+            sparkles: 0.4,
+            sparkle_life: 0.5,
+            sparkle_gravity: 0.15,
+            shockwaves: 0.35,
+            flares: 0.25,
+            unison_burst: true,
+            connections: Connections::None,
+            connection_amount: 0.4,
+            background: Background::Nebula,
+            bg_motion: 0.35,
+            dust: 0.35,
+            vignette: 0.5,
+            audio_react: 0.35,
+            kaleidoscope: 1,
+            mirror: false,
+            zoom: 1.0,
+            breathe: 0.3,
+            auto_rotate: 0.0,
+            auto_change: AutoChange::Off,
+            show_intro: true,
+            show_watermark: true,
+        }
+    }
+}
+
+impl Params {
+    /// Clamp everything to sane ranges (used after loading preset files).
+    pub fn sanitize(&mut self) {
+        self.pendulums = self.pendulums.clamp(1, MAX_PENDULUMS);
+        self.base_swings = self.base_swings.clamp(1, 240);
+        self.spread = self.spread.clamp(1, 8);
+        self.tempo = self.tempo.clamp(0.25, 400.0);
+        self.kaleidoscope = self.kaleidoscope.clamp(1, 12);
+        self.drone_unison = self.drone_unison.clamp(1, 7);
+        self.drone_octave = self.drone_octave.clamp(0, 6);
+        self.drone_sample_root = self.drone_sample_root.clamp(0, 127);
+        self.drone_grain_size = self.drone_grain_size.clamp(10.0, 2000.0);
+        self.drone_grain_density = self.drone_grain_density.clamp(0.5, 120.0);
+        self.zoom = self.zoom.clamp(0.3, 3.0);
+        self.root = self.root.rem_euclid(12);
+        self.octave = self.octave.clamp(0, 7);
+        self.a4 = self.a4.clamp(400.0, 480.0);
+        self.max_voices = self.max_voices.clamp(8, crate::engine::VOICE_CAP);
+        self.sample_root = self.sample_root.clamp(0, 127);
+        self.polygon_sides = self.polygon_sides.clamp(3, 12);
+        if self.muted.len() != MAX_PENDULUMS {
+            self.muted.resize(MAX_PENDULUMS, false);
+        }
+    }
+
+    /// Number of full oscillations pendulum `i` completes per sync cycle.
+    #[inline]
+    pub fn swings(&self, i: usize) -> f64 {
+        (self.base_swings + self.spread * i as u32) as f64
+    }
+
+    /// Sync cycles per second (rate of the master clock `u`).
+    /// `tempo` = oscillations per minute of the slowest pendulum.
+    pub fn cycle_rate(&self) -> f64 {
+        (self.tempo as f64 / 60.0) / self.base_swings as f64
+    }
+
+    pub fn cycle_seconds(&self) -> f64 {
+        1.0 / self.cycle_rate()
+    }
+
+    /// Which scale step (0 = lowest) pendulum `i` plays.
+    pub fn note_index(&self, i: usize) -> usize {
+        let n = self.pendulums.max(1);
+        match self.note_order {
+            NoteOrder::SlowIsLow => i,
+            NoteOrder::SlowIsHigh => n - 1 - i,
+            NoteOrder::Zigzag => {
+                if i % 2 == 0 {
+                    i / 2
+                } else {
+                    n - 1 - i / 2
+                }
+            }
+            NoteOrder::Shuffled => {
+                let perm = shuffled_perm(n, self.shuffle_seed);
+                perm[i]
+            }
+        }
+    }
+
+    /// Fractional MIDI-ish note number (for display) of pendulum `i`.
+    pub fn midi_note(&self, i: usize) -> i32 {
+        let iv = self.scale.intervals();
+        let step = self.note_index(i);
+        let base = 12 * (self.octave + 1) + self.root;
+        base + iv[step % iv.len()] + 12 * (step / iv.len()) as i32
+    }
+
+    /// Pitch position 0..1 (lowest..highest) for every pendulum (allocates; cache it).
+    pub fn note_positions(&self) -> Vec<f32> {
+        let n = self.pendulums.max(1);
+        let denom = (n.max(2) - 1) as f32;
+        (0..n).map(|i| self.note_index(i) as f32 / denom).collect()
+    }
+
+    pub fn note_freq(&self, i: usize) -> f32 {
+        let m = self.midi_note(i);
+        midi_to_freq_tuned(m, 12 * (self.octave + 1) + self.root, self.a4, self.tuning)
+    }
+}
+
+pub fn midi_to_freq(m: f32, a4: f32) -> f32 {
+    a4 * 2f32.powf((m - 69.0) / 12.0)
+}
+
+/// Frequency of `midi` with an optional 5-limit just intonation relative to `tonic`.
+pub fn midi_to_freq_tuned(midi: i32, tonic: i32, a4: f32, tuning: Tuning) -> f32 {
+    match tuning {
+        Tuning::Equal => midi_to_freq(midi as f32, a4),
+        Tuning::Just => {
+            const JI: [f32; 12] = [
+                1.0,
+                16.0 / 15.0,
+                9.0 / 8.0,
+                6.0 / 5.0,
+                5.0 / 4.0,
+                4.0 / 3.0,
+                45.0 / 32.0,
+                3.0 / 2.0,
+                8.0 / 5.0,
+                5.0 / 3.0,
+                9.0 / 5.0,
+                15.0 / 8.0,
+            ];
+            let tonic_f = midi_to_freq(tonic as f32, a4);
+            let d = midi - tonic;
+            let oct = d.div_euclid(12);
+            let r = d.rem_euclid(12) as usize;
+            tonic_f * 2f32.powi(oct) * JI[r]
+        }
+    }
+}
+
+pub fn note_name(m: i32) -> String {
+    const N: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    format!("{}{}", N[m.rem_euclid(12) as usize], m.div_euclid(12) - 1)
+}
+
+pub const ROOT_NAMES: [&str; 12] = [
+    "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B",
+];
+
+fn shuffled_perm(n: usize, seed: u32) -> Vec<usize> {
+    let mut v: Vec<usize> = (0..n).collect();
+    let mut s = seed as u64 ^ 0x9E37_79B9_7F4A_7C15;
+    for i in (1..n).rev() {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        let j = (s % (i as u64 + 1)) as usize;
+        v.swap(i, j);
+    }
+    v
+}
+
+/// Deterministic hash → [0,1). Used for note probability and velocity humanizing so that
+/// the visuals can know exactly which hits sounded and how loud, without any messaging.
+#[inline]
+pub fn hit_hash(i: usize, k: i64, salt: u64) -> f32 {
+    let mut x = (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (k as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+        ^ salt.wrapping_mul(0x1656_67B1_9E37_79F9);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+    x ^= x >> 33;
+    (x >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// Was hit number `k` of pendulum `i` actually played, and at what velocity (0..1)?
+/// `pos` is the pendulum's pitch position, 0 = lowest note .. 1 = highest (see `note_positions`).
+#[inline]
+pub fn hit_velocity(p: &Params, i: usize, k: i64, pos: f32) -> Option<f32> {
+    if i >= p.pendulums || p.muted.get(i).copied().unwrap_or(false) {
+        return None;
+    }
+    if p.probability < 1.0 && hit_hash(i, k, 1) >= p.probability {
+        return None;
+    }
+    let tilt = 1.0 - p.velocity_tilt.max(0.0) * pos * 0.6 - (-p.velocity_tilt).max(0.0) * (1.0 - pos) * 0.6;
+    let human = 1.0 - p.humanize * 0.7 * hit_hash(i, k, 2);
+    Some((tilt * human).clamp(0.05, 1.0))
+}

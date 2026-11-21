@@ -1,0 +1,36 @@
+[package]
+name = "pendulum-drift"
+version = "0.5.0"
+edition = "2021"
+description = "A generative ambient music machine: pendulums drift apart, then find each other again"
+license = "MIT"
+repository = "https://github.com/d3isui/pendulum-drift"
+homepage = "https://github.com/d3isui/pendulum-drift"
+readme = "README.md"
+keywords = ["music", "generative", "ambient", "synthesizer", "visualizer"]
+categories = ["multimedia::audio", "visualization"]
+build = "build.rs"
+
+[dependencies]
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = "0.37"
+cpal = "0.18"
+symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "flac", "mp3", "ogg", "vorbis", "adpcm", "aiff"] }
+rfd = "0.18"
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+crossbeam-channel = "0.5"
+dirs = "6"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 2

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pendulum Drift
+GenericName=Generative Music Machine
+Comment=Generative ambient polyphonic pendulum-wave music machine
+Exec=pendulum-drift
+Icon=pendulum-drift
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=music;ambient;generative;pendulum;polyrhythm;synth;
+StartupWMClass=pendulum-drift
