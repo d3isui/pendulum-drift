@@ -16,7 +16,7 @@ drift apart into waves, spirals and apparent chaos, then slowly fall back into p
 time a pendulum reaches a wall it plays a note. The result is music that phases in and out of order,
 with visuals locked to the sound down to the sample.
 
-It runs natively on **Linux** (Arch is the primary target) and **Windows**. It's a single binary with no
+It runs natively on **Linux** and **Windows**. It's a single binary with no
 runtime, plugins or web view.
 
 <p align="center">
