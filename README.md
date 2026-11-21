@@ -41,6 +41,7 @@ Grab the latest build from **[Releases](https://github.com/d3isui/pendulum-drift
 | Linux x86_64 | `pendulum-drift-…-linux-x86_64.tar.gz` | Extract and run `./pendulum-drift`. Optional: `./install-local.sh` adds a menu entry. Needs `alsa-lib` (route it through PipeWire with `pipewire-alsa`). |
 | Windows x86_64 | `pendulum-drift-…-windows-x86_64.zip` | Extract and run `pendulum-drift.exe`. No installer or dependencies. |
 | Sample pack | `pendulum-drift-samples.zip` | All 53 instruments as dry 24-bit one-shot WAVs. |
+| Demos | `instrument-tour.mp3`, `drone-tour.mp3`, `classic-pendulum-wave.mp3` | Have a listen before installing. |
 
 ### Arch Linux package
 
@@ -200,9 +201,16 @@ src/
   scenes.rs       factory scenes, drone presets, randomizers
   sample.rs       audio file decoding and pitch detection
   widgets.rs      rotary knob
-tools/brand.py    regenerates the logo, icons and README art
+tools/brand.py         regenerates the logo, icons and README art
+tools/render-demos.sh  renders the sample pack and demo MP3s for releases
 packaging/        Arch PKGBUILD, desktop entry, local installer
 ```
+
+## Releasing
+
+Bump `version` in `Cargo.toml`, add a section to `CHANGELOG.md` (and optionally `docs/release-notes/vX.Y.Z.md`), and push to `main`.
+The release workflow notices the new version, builds Linux and Windows, renders the sample pack and demo audio
+(`tools/render-demos.sh`), and publishes a tagged release.
 
 ## Contributing
 

@@ -1,23 +1,57 @@
 name: release
+
+# Publishes a GitHub release whenever main carries a version (in Cargo.toml) that has no tag yet,
+# or when a v* tag is pushed, or on demand. Bumping the version on main is all it takes.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already released"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04   # older glibc = runs on more distros
+          - os: ubuntu-22.04 # older glibc = runs on more distros
             target: linux-x86_64
           - os: windows-latest
             target: windows-x86_64
     runs-on: ${{ matrix.os }}
+    env:
+      PKG: pendulum-drift-v${{ needs.check.outputs.version }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -29,29 +63,52 @@ jobs:
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          dir="pendulum-drift-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$dir"
-          cp target/release/pendulum-drift README.md LICENSE CHANGELOG.md "$dir/"
-          cp packaging/linux/pendulum-drift.desktop packaging/linux/pendulum-drift.svg packaging/linux/install-local.sh "$dir/"
-          tar czf "$dir.tar.gz" "$dir"
+          mkdir -p "$PKG"
+          cp target/release/pendulum-drift README.md LICENSE CHANGELOG.md "$PKG/"
+          cp packaging/linux/pendulum-drift.desktop packaging/linux/pendulum-drift.svg packaging/linux/install-local.sh "$PKG/"
+          tar czf "$PKG.tar.gz" "$PKG"
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dir = "pendulum-drift-$env:GITHUB_REF_NAME-${{ matrix.target }}"
-          New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item target/release/pendulum-drift.exe, README.md, LICENSE, CHANGELOG.md $dir
-          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          New-Item -ItemType Directory $env:PKG | Out-Null
+          Copy-Item target/release/pendulum-drift.exe, README.md, LICENSE, CHANGELOG.md $env:PKG
+          Compress-Archive -Path $env:PKG -DestinationPath "$env:PKG.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: pendulum-drift-${{ matrix.target }}
+          name: ${{ matrix.target }}
           path: |
             pendulum-drift-*.tar.gz
             pendulum-drift-*.zip
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          files: |
-            pendulum-drift-*.tar.gz
-            pendulum-drift-*.zip
+          path: dist
+          merge-multiple: true
+      - name: Render sample pack and demo audio
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg zip libasound2
+          tar xzf "dist/pendulum-drift-v$VERSION-linux-x86_64.tar.gz" -C /tmp
+          tools/render-demos.sh "/tmp/pendulum-drift-v$VERSION-linux-x86_64/pendulum-drift" dist
+      - name: Release notes
+        run: |
+          if [ -f "docs/release-notes/v$VERSION.md" ]; then
+            cp "docs/release-notes/v$VERSION.md" notes.md
+          else
+            awk '/^## /{n++} n==1' CHANGELOG.md > notes.md
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Pendulum Drift v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          body_path: notes.md
+          make_latest: true
+          files: dist/*

@@ -36,12 +36,21 @@ fn main() -> Result<(), String> {
         println!("pendulum-drift {}", brand::VERSION);
         return Ok(());
     }
+    if args.iter().any(|a| a == "--list-instruments") {
+        for k in params::InstrumentKind::ALL {
+            if k != params::InstrumentKind::Sample {
+                println!("{k:?}\t{}\t{}", k.natural_midi(), k.label());
+            }
+        }
+        return Ok(());
+    }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("Pendulum Drift {} - {}\n", brand::VERSION, brand::TAGLINE);
         println!(
             "pendulum-drift [--preset FILE.json | --scene NAME]\n\
              pendulum-drift --render OUT.wav [--seconds N] [--preset FILE.json | --scene NAME] [--instrument NAME] [--sample FILE] [--drone-preset NAME] [--drone-sample FILE]\n\
-             pendulum-drift --export-samples DIR   (one dry WAV per built-in instrument)\n\n\
+             pendulum-drift --export-samples DIR   (one dry WAV per built-in instrument)\n\
+             pendulum-drift --list-instruments\n\n\
              Without --render the graphical app starts."
         );
         return Ok(());
