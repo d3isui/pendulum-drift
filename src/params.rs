@@ -700,10 +700,13 @@ pub enum VisualPreset {
     Sunburst,
     Fireflies,
     Atom,
+    Harmonograph,
+    Ridgelines,
+    AuroraCurtains,
 }
 
 impl VisualPreset {
-    pub const ALL: [VisualPreset; 25] = [
+    pub const ALL: [VisualPreset; 28] = [
         VisualPreset::NestedPendulums,
         VisualPreset::PendulumRow3D,
         VisualPreset::TopDownSnake,
@@ -729,6 +732,9 @@ impl VisualPreset {
         VisualPreset::Sunburst,
         VisualPreset::Fireflies,
         VisualPreset::Atom,
+        VisualPreset::Harmonograph,
+        VisualPreset::Ridgelines,
+        VisualPreset::AuroraCurtains,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -757,6 +763,9 @@ impl VisualPreset {
             VisualPreset::Sunburst => "Sunburst",
             VisualPreset::Fireflies => "Fireflies",
             VisualPreset::Atom => "Atom orbits",
+            VisualPreset::Harmonograph => "Harmonograph",
+            VisualPreset::Ridgelines => "Ridgelines",
+            VisualPreset::AuroraCurtains => "Aurora curtains",
         }
     }
 }
@@ -1060,6 +1069,8 @@ pub struct Params {
     pub auto_change: AutoChange,
     pub show_intro: bool,
     pub show_watermark: bool,
+    pub calm: bool,
+    pub ui_scale: f32,
 }
 
 impl Default for Params {
@@ -1170,7 +1181,7 @@ impl Default for Params {
             rotation: 0.0,
             polygon_sides: 5,
             show_guides: true,
-            show_hud: true,
+            show_hud: false,
             show_labels: false,
             av_offset_ms: 0.0,
 
@@ -1200,6 +1211,8 @@ impl Default for Params {
             auto_change: AutoChange::Off,
             show_intro: true,
             show_watermark: true,
+            calm: false,
+            ui_scale: 1.0,
         }
     }
 }
@@ -1213,6 +1226,7 @@ impl Params {
         self.tempo = self.tempo.clamp(0.25, 400.0);
         self.kaleidoscope = self.kaleidoscope.clamp(1, 12);
         self.drone_unison = self.drone_unison.clamp(1, 7);
+        self.ui_scale = self.ui_scale.clamp(0.75, 1.6);
         self.drone_octave = self.drone_octave.clamp(0, 6);
         self.drone_sample_root = self.drone_sample_root.clamp(0, 127);
         self.drone_grain_size = self.drone_grain_size.clamp(10.0, 2000.0);

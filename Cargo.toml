@@ -1,6 +1,6 @@
 [package]
 name = "pendulum-drift"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "A generative ambient music machine: pendulums drift apart, then find each other again"
 license = "MIT"

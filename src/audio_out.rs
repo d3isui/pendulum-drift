@@ -81,7 +81,7 @@ pub fn start_audio(
         .ok_or("No audio output device found")?;
     let device_name = device
         .description()
-        .map(|d| format!("{d:?}"))
+        .map(|d| d.name().to_string())
         .unwrap_or_else(|_| "default output".into());
     let supported = device
         .default_output_config()

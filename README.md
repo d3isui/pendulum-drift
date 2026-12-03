@@ -29,7 +29,8 @@ runtime, plugins or web view.
 - **Sound and image from one clock.** The audio engine computes every collision to the exact sample. The visuals evaluate the same formula, so a ball lights up the moment its note sounds. Output latency is measured and compensated automatically.
 - **53 synthesized instruments.** Bells, mallets, glass, wood, pipes, bouncing ball bearings, spinning coins, blown bottles, bowed saws, plucked strings and more. Most are built with modal synthesis (a bank of tuned resonators struck, bounced, rubbed or blown). You can also load your own sample, and its pitch is detected automatically.
 - **A full drone engine.** 14 sources (choir formants, tanpura, bowed strings, wind, FM, organ…), chords and progressions that change on each unison, filter and LFOs, layers and effects. It can also make **granular clouds or seamless loops from any audio file**.
-- **25 visual presets × 22 palettes**, with sparkles, shockwaves, comet trails, 10 ball shapes, starfields, nebulae, aurorae, synthwave suns, kaleidoscope and camera motion.
+- **28 visual presets × 22 palettes**, from a 3D pendulum-wave machine to aurora curtains, ridgelines and a harmonograph, with sparkles, shockwaves, comet trails, 10 ball shapes, starfields, nebulae, synthwave suns, kaleidoscope and camera motion.
+- **A calm, full-screen interface.** The visuals fill the window; controls live in a glass sidebar with live previews of every scene, visual, palette and background, and a floating transport that fades away when you stop moving the mouse.
 - **32 factory scenes**, a *Surprise me* randomizer, presets, offline WAV export, and an exportable sample pack.
 
 ## Download
@@ -66,10 +67,12 @@ On Windows, install Rust from <https://rustup.rs> and run `cargo build --release
 
 ## Getting started
 
-1. Open **Scenes & presets** in the top bar and pick a scene. *Classic pendulum wave*, *Crystal globe* and *Porch wind chimes* are good first stops.
-2. Watch the ring in the top-left corner. It counts down to the next **unison**, when every pendulum realigns.
-3. Change the **Instrument**, then the **Drone**, then the **Visual**. Each lives in its own section on the left.
-4. Press **H** to hide the controls and **F** for fullscreen. Then leave it running.
+1. Pick a scene from the **Scenes** tab on the left. Every tile is a live preview. *Classic pendulum wave*, *Crystal globe* and *Porch wind chimes* are good first stops.
+2. Watch the bar at the bottom. It counts down to the next **unison**, when every pendulum realigns.
+3. Work down the tabs: **Motion** (pendulums, tempo, scale), **Sound** (instrument, envelope, reverb), **Drone**, then **Visuals**.
+4. Press **H** (or double-click the canvas) to hide the controls and **F** for fullscreen. Then leave it running.
+
+Sensitive to flashing light? Turn on **Calm mode** in Settings: it softens hit flashes and removes the full-screen flash and camera motion. Settings also has an interface-size option.
 
 Default tempo is slow on purpose: 4 swings per minute, with a full drift-apart-and-return about every six minutes.
 
@@ -81,8 +84,10 @@ Default tempo is slow on purpose: 4 swings per minute, with a full drift-apart-a
 | `R` | restart in sync | `P` | next palette |
 | `H` | hide / show controls | `B` | next background |
 | `F` / `F11` | fullscreen (`Esc` leaves) | `L` | shuffle the look |
+| `1`–`6` | switch sidebar tab | `Tab` | move between controls |
 
-Knobs: drag up or right to increase. Hold `Shift` for fine control, and double-click to reset.
+Knobs: drag up or right to increase. Hold `Shift` for fine control, and double-click to reset. A focused knob also follows the arrow keys and `PageUp`/`PageDown`.
+Click a ball on the canvas to mute that pendulum.
 Drop an audio file on the window to use it as the instrument or drone. Drop a `.json` file to load a preset.
 
 ![Main window](docs/screenshot-main.png)
@@ -139,10 +144,10 @@ plus 26 scales, 12-TET or just intonation, and an adjustable A4 reference.
 
 ![Visual presets](docs/visual-presets.jpg)
 
-- **25 presets:** nested pendulums, pendulum row (3D), top-down snake, concentric arcs, orbits, galaxy, bouncing balls, note rain, ripples, flower, Lissajous rings, double helix, polygon paths, metronomes, ribbon wave, mandala, clockwork, spirograph, plucked strings, tunnel, globe, equalizer, sunburst, fireflies, atom orbits.
+- **28 presets:** nested pendulums, pendulum row (3D, with frame, floor and reflections), top-down snake, concentric arcs, orbits, galaxy, bouncing balls, note rain, ripples, flower, Lissajous rings, double helix, polygon paths, metronomes, ribbon wave, mandala, clockwork, spirograph, plucked strings, tunnel flight, globe, equalizer, sunburst, fireflies, atom orbits, harmonograph, ridgelines, aurora curtains.
 - **Balls:** 10 shapes × 6 styles (glow, gradient, glass orb, outline, neon, plasma).
 - **Trails:** line, ribbon, comet, beads, rainbow, smoke.
-- **Hit effects:** sparkle bursts with gravity, shockwave rings, star flares, and a burst at every unison.
+- **Hit effects:** sparkle bursts with gravity, shockwave rings, star flares. Light gathers as the pendulums converge, and every unison breaks into rings and slow light rays.
 - **Connections:** neighbor thread, loop, constellation, spokes, and a sync web that appears as the pendulums converge.
 - **Backgrounds:** starfield, nebula, aurora, synthwave sun, bokeh, contour waves, polar grid, plus dust, vignette and audio-reactive glow.
 - **Camera:** zoom, breathe, rotate, auto-rotate, and a 1–12× kaleidoscope with mirroring.
@@ -189,7 +194,12 @@ never drifts out of sync.
 ```
 src/
   main.rs         entry point and command line
-  app.rs          UI, presets, file dialogs, drawing clock
+  app.rs          app state, presets, file dialogs, drawing clock
+  shell.rs        window layout: canvas, sidebar, transport, overlays
+  tabs.rs         the six sidebar tabs
+  theme.rs        design tokens: colors, type, spacing, widget styles
+  ui_kit.rs       cards, knobs, switches, chips, segmented controls
+  icons.rs        vector icon set
   engine.rs       pendulum clock, sample-accurate triggers, voices, FX chain
   instruments.rs  instrument recipes, modal resonator bank, polyphonic voice
   drone.rs        drone engine (oscillators, resonators, strings, granular)
@@ -200,7 +210,6 @@ src/
   params.rs       every parameter, scale and the shared trigger math
   scenes.rs       factory scenes, drone presets, randomizers
   sample.rs       audio file decoding and pitch detection
-  widgets.rs      rotary knob
 tools/brand.py         regenerates the logo, icons and README art
 tools/render-demos.sh  renders the sample pack and demo MP3s for releases
 packaging/        Arch PKGBUILD, desktop entry, local installer
