@@ -36,6 +36,24 @@ impl SampleData {
     pub fn duration(&self) -> f32 {
         self.frames() as f32 / self.sample_rate as f32
     }
+    /// Min/max envelope in `n` buckets, for drawing the waveform.
+    pub fn peaks(&self, n: usize) -> Vec<(f32, f32)> {
+        let frames = self.frames();
+        let n = n.max(1);
+        (0..n)
+            .map(|b| {
+                let a = b * frames / n;
+                let e = ((b + 1) * frames / n).max(a + 1).min(frames);
+                let (mut lo, mut hi) = (0.0f32, 0.0f32);
+                for i in a..e {
+                    let v = (self.data[i * 2] + self.data[i * 2 + 1]) * 0.5;
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
+                (lo, hi)
+            })
+            .collect()
+    }
     pub fn mono(&self) -> Vec<f32> {
         self.data.chunks(2).map(|c| (c[0] + c[1]) * 0.5).collect()
     }

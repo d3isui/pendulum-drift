@@ -89,6 +89,11 @@ pub struct PendulumApp {
     pub(crate) sample: Option<Arc<SampleData>>,
     pub(crate) detected: Option<(i32, f32)>,
     pub(crate) sample_status: String,
+    /// Waveform overviews, keyed by the sample they were computed from.
+    pub(crate) sample_peaks: Option<(usize, Vec<(f32, f32)>)>,
+    pub(crate) drone_peaks: Option<(usize, Vec<(f32, f32)>)>,
+    /// When the last audition note started (for the playhead).
+    pub(crate) audition_at: Option<f64>,
     pub(crate) sample_path_input: String,
     pub(crate) jobs_tx: Sender<Job>,
     pub(crate) jobs_rx: Receiver<Job>,
@@ -204,6 +209,9 @@ impl PendulumApp {
             sample: None,
             detected: None,
             sample_status: "No sample loaded".into(),
+            sample_peaks: None,
+            drone_peaks: None,
+            audition_at: None,
             sample_path_input: String::new(),
             jobs_tx,
             jobs_rx,
@@ -393,6 +401,8 @@ impl PendulumApp {
                                 if let Some((m, _)) = self.detected {
                                     self.params.sample_root = m;
                                 }
+                                // a new file starts untrimmed
+                                self.params.sample_edit = SampleEdit::default();
                             }
                             self.params.sample_path = Some(path.to_string_lossy().to_string());
                             self.sample_path_input = path.to_string_lossy().to_string();
@@ -420,6 +430,8 @@ impl PendulumApp {
                             self.drone_sample_status = format!("{} · {:.1} s · {} Hz", s.name, s.duration(), s.sample_rate);
                             let same = self.params.drone_sample_path.as_deref() == Some(path.to_string_lossy().as_ref());
                             if !same {
+                                self.params.drone_trim_start = 0.0;
+                                self.params.drone_trim_end = 1.0;
                                 if let Some((m, _)) = self.drone_detected {
                                     self.params.drone_sample_root = m;
                                     self.params.drone_sample_pitched = true;

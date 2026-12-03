@@ -1,7 +1,7 @@
 # Maintainer: d3isui
 # Build:  put this PKGBUILD next to pendulum-drift-0.1.0.tar.gz (or run ./make-tarball.sh), then `makepkg -si`
 pkgname=pendulum-drift
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc="Generative ambient polyphonic pendulum-wave music machine"
 arch=('x86_64' 'aarch64')

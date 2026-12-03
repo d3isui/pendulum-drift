@@ -493,3 +493,198 @@ pub fn knob_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     KNOB_W.with(|k| k.set(prev));
     r
 }
+
+// ---------------------------------------------------------------- waveform editor
+
+/// What the waveform editor draws besides the waveform and the trim region.
+#[derive(Clone, Copy, Default)]
+pub struct WaveMarks {
+    /// Fade in / fade out lengths as fractions of the whole file.
+    pub fade_in: f32,
+    pub fade_out: f32,
+    pub reverse: bool,
+    pub looped: bool,
+    /// A position to draw as a playhead (fraction of the whole file).
+    pub playhead: Option<f32>,
+    /// An inner window to tint (e.g. the drone's grain area or loop), as fractions of the file.
+    pub window: Option<(f32, f32)>,
+    pub show_envelope: bool,
+}
+
+/// A waveform with a draggable trim region. Drag a handle to move one edge, drag inside the region
+/// to slide it, double-click to keep the whole file. Returns true when the region changed.
+pub fn wave_editor(
+    ui: &mut Ui,
+    id_salt: &str,
+    peaks: &[(f32, f32)],
+    start: &mut f32,
+    end: &mut f32,
+    marks: WaveMarks,
+    accent: Color32,
+) -> bool {
+    let w = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 104.0), Sense::click_and_drag());
+    let id = ui.make_persistent_id(id_salt);
+    let inner = rect.shrink2(vec2(8.0, 10.0));
+    let x_of = |f: f32| inner.left() + inner.width() * f.clamp(0.0, 1.0);
+    let f_of = |x: f32| ((x - inner.left()) / inner.width().max(1.0)).clamp(0.0, 1.0);
+    let min_len = 0.004;
+    let mut changed = false;
+
+    // ---- interaction
+    #[derive(Clone, Copy, PartialEq)]
+    enum Grab {
+        Start,
+        End,
+        Body(f32),
+    }
+    let hover_pos = resp.hover_pos();
+    let near = |x: f32, px: f32| (x - px).abs() < 10.0;
+    if resp.drag_started() {
+        if let Some(p) = resp.interact_pointer_pos() {
+            let (xs, xe) = (x_of(*start), x_of(*end));
+            let g = if near(xs, p.x) && (!near(xe, p.x) || (p.x - xs).abs() <= (p.x - xe).abs()) {
+                Grab::Start
+            } else if near(xe, p.x) {
+                Grab::End
+            } else if p.x > xs && p.x < xe {
+                Grab::Body(f_of(p.x) - *start)
+            } else if p.x < xs {
+                Grab::Start
+            } else {
+                Grab::End
+            };
+            ui.data_mut(|d| d.insert_temp(id, Some(g)));
+        }
+    }
+    let grab: Option<Grab> = ui.data(|d| d.get_temp(id)).flatten();
+    if resp.dragged() {
+        if let (Some(g), Some(p)) = (grab, resp.interact_pointer_pos()) {
+            let f = f_of(p.x);
+            match g {
+                Grab::Start => *start = f.min(*end - min_len),
+                Grab::End => *end = f.max(*start + min_len),
+                Grab::Body(off) => {
+                    let len = *end - *start;
+                    let s = (f - off).clamp(0.0, 1.0 - len);
+                    *start = s;
+                    *end = s + len;
+                }
+            }
+            changed = true;
+        }
+    }
+    if resp.drag_stopped() {
+        ui.data_mut(|d| d.insert_temp::<Option<Grab>>(id, None));
+    }
+    if resp.double_clicked() {
+        *start = 0.0;
+        *end = 1.0;
+        changed = true;
+    }
+    if let Some(p) = hover_pos {
+        let (xs, xe) = (x_of(*start), x_of(*end));
+        if near(xs, p.x) || near(xe, p.x) || matches!(grab, Some(Grab::Start | Grab::End)) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        } else if p.x > xs && p.x < xe {
+            ui.ctx().set_cursor_icon(if grab.is_some() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+        }
+    }
+
+    // ---- drawing
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(R_SM), WELL);
+    let (xs, xe) = (x_of(*start), x_of(*end));
+    let region = Rect::from_x_y_ranges(xs..=xe, rect.y_range());
+    painter.rect_filled(region, CornerRadius::ZERO, crate::gfx::alpha(accent, 0.07));
+    if let Some((a, b)) = marks.window {
+        let wr = Rect::from_x_y_ranges(x_of(a)..=x_of(b).max(x_of(a) + 2.0), inner.y_range());
+        painter.rect_filled(wr, CornerRadius::same(3), crate::gfx::alpha(accent, 0.10));
+    }
+    let mid = inner.center().y;
+    let half = inner.height() * 0.5;
+    painter.line_segment([pos2(inner.left(), mid), pos2(inner.right(), mid)], Stroke::new(1.0, HAIRLINE));
+    if !peaks.is_empty() {
+        let mut b = crate::gfx::Batch::new(1.0 / ui.ctx().pixels_per_point());
+        let cols = inner.width().max(1.0) as usize;
+        // normalise the drawing so quiet files are still readable
+        let peak = peaks.iter().fold(0.0f32, |m, (lo, hi)| m.max(-lo).max(*hi)).max(1e-4);
+        let scale = (0.95 / peak).min(8.0);
+        for c in 0..cols {
+            let f = (c as f32 + 0.5) / cols as f32;
+            let k = ((f * peaks.len() as f32) as usize).min(peaks.len() - 1);
+            let (lo, hi) = peaks[k];
+            let x = inner.left() + c as f32 + 0.5;
+            let inside = f >= *start && f <= *end;
+            let col = if inside { crate::gfx::mix(accent, Color32::WHITE, 0.15) } else { crate::gfx::alpha(TEXT_3, 0.35) };
+            let y0 = mid - (hi * scale).max(0.004) * half;
+            let y1 = mid - (lo * scale).min(-0.004) * half;
+            b.rect_v(Rect::from_min_max(pos2(x - 0.5, y0), pos2(x + 0.5, y1)), col, if inside { crate::gfx::alpha(accent, 0.85) } else { col });
+        }
+        // volume envelope over the region: fade in, hold, fade out (or the loop crossfade)
+        if marks.show_envelope {
+            let top = inner.top() + 1.0;
+            let bot = inner.bottom() - 1.0;
+            let fi = x_of(*start + marks.fade_in.min(*end - *start));
+            let fo = x_of(*end - marks.fade_out.min(*end - *start));
+            let env_col = crate::gfx::alpha(Color32::WHITE, 0.7);
+            let pts = if marks.looped {
+                vec![pos2(xs, bot), pos2(fi, top), pos2(xe, top)]
+            } else {
+                vec![pos2(xs, bot), pos2(fi, top), pos2(fo.max(fi), top), pos2(xe, bot)]
+            };
+            b.polyline(&pts, 1.2, env_col, false);
+            if marks.looped {
+                // crossfade zone at the end of the loop
+                let zone = Rect::from_x_y_ranges(fo..=xe, inner.y_range());
+                painter.rect_filled(zone, CornerRadius::ZERO, crate::gfx::alpha(accent, 0.12));
+            }
+        }
+        b.flush(&painter);
+    } else {
+        painter.text(rect.center(), Align2::CENTER_CENTER, "No audio", body(12.0), TEXT_3);
+    }
+    // dim what's trimmed away
+    for r in [Rect::from_x_y_ranges(rect.left()..=xs, rect.y_range()), Rect::from_x_y_ranges(xe..=rect.right(), rect.y_range())] {
+        if r.width() > 0.5 {
+            painter.rect_filled(r, CornerRadius::ZERO, crate::theme::glass(0.45));
+        }
+    }
+    // handles
+    let hover_s = hover_pos.is_some_and(|p| near(xs, p.x)) || grab == Some(Grab::Start);
+    let hover_e = hover_pos.is_some_and(|p| near(xe, p.x)) || grab == Some(Grab::End);
+    for (x, hot, left) in [(xs, hover_s, true), (xe, hover_e, false)] {
+        let col = if hot { Color32::WHITE } else { accent };
+        painter.line_segment([pos2(x, rect.top() + 2.0), pos2(x, rect.bottom() - 2.0)], Stroke::new(if hot { 2.0 } else { 1.5 }, col));
+        let tab = if left {
+            Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(9.0, 16.0))
+        } else {
+            Rect::from_min_size(pos2(x - 9.0, rect.top() + 2.0), vec2(9.0, 16.0))
+        };
+        painter.rect_filled(tab, CornerRadius::same(3), col);
+    }
+    // play direction and loop markers on the region's floor
+    let tag_y = rect.bottom() - 9.0;
+    let cx = (xs + xe) * 0.5;
+    if xe - xs > 40.0 {
+        let d = if marks.reverse { -1.0 } else { 1.0 };
+        let tip = pos2(cx + 5.0 * d, tag_y);
+        painter.add(egui::Shape::convex_polygon(
+            vec![tip, pos2(cx - 4.0 * d, tag_y - 4.5), pos2(cx - 4.0 * d, tag_y + 4.5)],
+            crate::gfx::alpha(TEXT, 0.75),
+            Stroke::NONE,
+        ));
+        if marks.looped {
+            painter.circle_stroke(pos2(cx + 16.0, tag_y), 4.0, Stroke::new(1.4, crate::gfx::alpha(TEXT, 0.75)));
+        }
+    }
+    if let Some(ph) = marks.playhead {
+        let x = x_of(ph);
+        painter.line_segment([pos2(x, rect.top() + 4.0), pos2(x, rect.bottom() - 4.0)], Stroke::new(1.5, Color32::WHITE));
+        painter.circle_filled(pos2(x, rect.top() + 5.0), 3.0, Color32::WHITE);
+    }
+    if resp.hovered() && grab.is_none() {
+        resp.on_hover_text("Drag the edges to trim, drag the middle to slide, double-click to keep everything");
+    }
+    changed
+}

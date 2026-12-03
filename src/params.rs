@@ -482,6 +482,73 @@ impl PanMode {
 
 // ---------------------------------------------------------------- drone
 
+labeled_enum!(SampleFilter {
+    Off => "Off",
+    LowPass => "Low-pass",
+    HighPass => "High-pass",
+    BandPass => "Band-pass",
+});
+
+/// How a user-loaded instrument sample is trimmed, shaped and filtered before it plays.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SampleEdit {
+    /// Region start and end as fractions of the file (0..1).
+    pub start: f32,
+    pub end: f32,
+    /// Fade in / fade out at the region edges, in ms. When looping, the fade out is the loop crossfade.
+    pub fade_in: f32,
+    pub fade_out: f32,
+    pub reverse: bool,
+    /// Loop the region while the note is held (pairs with sustain).
+    pub looped: bool,
+    pub gain_db: f32,
+    /// Fine tune in cents.
+    pub fine: f32,
+    /// Follow the pendulum notes. Off plays every hit at the sample's own pitch (drums, textures).
+    pub keytrack: bool,
+    pub filter: SampleFilter,
+    pub cutoff: f32,
+    pub resonance: f32,
+    /// How far the amplitude envelope opens the filter, in octaves (negative closes it).
+    pub filter_env: f32,
+}
+
+impl Default for SampleEdit {
+    fn default() -> Self {
+        SampleEdit {
+            start: 0.0,
+            end: 1.0,
+            fade_in: 2.0,
+            fade_out: 30.0,
+            reverse: false,
+            looped: false,
+            gain_db: 0.0,
+            fine: 0.0,
+            keytrack: true,
+            filter: SampleFilter::Off,
+            cutoff: 4000.0,
+            resonance: 0.2,
+            filter_env: 0.0,
+        }
+    }
+}
+
+impl SampleEdit {
+    pub fn sanitize(&mut self) {
+        let fin = |v: f32, d: f32| if v.is_finite() { v } else { d };
+        self.start = fin(self.start, 0.0).clamp(0.0, 0.995);
+        self.end = fin(self.end, 1.0).clamp(self.start + 0.004, 1.0);
+        self.fade_in = fin(self.fade_in, 2.0).clamp(0.0, 2000.0);
+        self.fade_out = fin(self.fade_out, 30.0).clamp(0.0, 4000.0);
+        self.gain_db = fin(self.gain_db, 0.0).clamp(-36.0, 18.0);
+        self.fine = fin(self.fine, 0.0).clamp(-100.0, 100.0);
+        self.cutoff = fin(self.cutoff, 4000.0).clamp(20.0, 20000.0);
+        self.resonance = fin(self.resonance, 0.2).clamp(0.0, 1.0);
+        self.filter_env = fin(self.filter_env, 0.0).clamp(-4.0, 4.0);
+    }
+}
+
 labeled_enum!(DroneTimbre {
     Warm => "Warm saws",
     Pure => "Pure sines",
@@ -951,6 +1018,7 @@ pub struct Params {
     pub instrument: InstrumentKind,
     pub sample_path: Option<String>,
     pub sample_root: i32,
+    pub sample_edit: SampleEdit,
     pub brightness: f32,
     pub voice_volume: f32,
     pub max_voices: usize,
@@ -1002,6 +1070,12 @@ pub struct Params {
     pub drone_pluck_rate: f32,
     pub drone_sample_path: Option<String>,
     pub drone_sample_root: i32,
+    /// Region of the drone file that grains and loops may use (fractions 0..1).
+    pub drone_trim_start: f32,
+    pub drone_trim_end: f32,
+    pub drone_sample_gain: f32,
+    pub drone_low_cut: f32,
+    pub drone_high_cut: f32,
     pub drone_sample_mode: SampleDroneMode,
     pub drone_sample_pitched: bool,
     pub drone_sample_layer: f32,
@@ -1098,6 +1172,7 @@ impl Default for Params {
             instrument: InstrumentKind::SineBell,
             sample_path: None,
             sample_root: 60,
+            sample_edit: SampleEdit::default(),
             brightness: 0.7,
             voice_volume: 0.7,
             max_voices: 96,
@@ -1147,6 +1222,11 @@ impl Default for Params {
             drone_pluck_rate: 0.8,
             drone_sample_path: None,
             drone_sample_root: 48,
+            drone_trim_start: 0.0,
+            drone_trim_end: 1.0,
+            drone_sample_gain: 0.0,
+            drone_low_cut: 20.0,
+            drone_high_cut: 20000.0,
             drone_sample_mode: SampleDroneMode::Granular,
             drone_sample_pitched: true,
             drone_sample_layer: 0.0,
@@ -1237,6 +1317,13 @@ impl Params {
         self.a4 = self.a4.clamp(400.0, 480.0);
         self.max_voices = self.max_voices.clamp(8, crate::engine::VOICE_CAP);
         self.sample_root = self.sample_root.clamp(0, 127);
+        self.sample_edit.sanitize();
+        let ok = |v: f32, d: f32| if v.is_finite() { v } else { d };
+        self.drone_trim_start = ok(self.drone_trim_start, 0.0).clamp(0.0, 0.99);
+        self.drone_trim_end = ok(self.drone_trim_end, 1.0).clamp(self.drone_trim_start + 0.01, 1.0);
+        self.drone_sample_gain = ok(self.drone_sample_gain, 0.0).clamp(-36.0, 18.0);
+        self.drone_low_cut = ok(self.drone_low_cut, 20.0).clamp(20.0, 4000.0);
+        self.drone_high_cut = ok(self.drone_high_cut, 20000.0).clamp(200.0, 20000.0);
         self.polygon_sides = self.polygon_sides.clamp(3, 12);
         if self.muted.len() != MAX_PENDULUMS {
             self.muted.resize(MAX_PENDULUMS, false);

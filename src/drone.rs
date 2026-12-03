@@ -141,6 +141,8 @@ pub struct Drone {
     sample: Option<Arc<SampleData>>,
     sample_lp_l: OnePole,
     sample_lp_r: OnePole,
+    sample_hp: [Svf; 2],
+    sample_hc: [Svf; 2],
     struct_key: Option<StructKey>,
     fine_key: FineKey,
     pending: bool,
@@ -191,6 +193,8 @@ impl Drone {
             sample: None,
             sample_lp_l: OnePole::default(),
             sample_lp_r: OnePole::default(),
+            sample_hp: [Svf::default(), Svf::default()],
+            sample_hc: [Svf::default(), Svf::default()],
             struct_key: None,
             fine_key: (0, 0, 0),
             pending: false,
@@ -676,11 +680,27 @@ impl Drone {
                         &mut self.rng,
                         table,
                     );
-                    let l = self.sample_lp_l.process(gl);
-                    let r = self.sample_lp_r.process(gr);
-                    sl += l * sample_gain * 2.6;
-                    sr_ += r * sample_gain * 2.6;
+                    let mut l = self.sample_lp_l.process(gl);
+                    let mut r = self.sample_lp_r.process(gr);
+                    // the user's clean-up filters: low cut and high cut
+                    if p.drone_low_cut > 21.0 {
+                        l = self.sample_hp[0].process3(l).2;
+                        r = self.sample_hp[1].process3(r).2;
+                    }
+                    if p.drone_high_cut < 19900.0 {
+                        l = self.sample_hc[0].lowpass(l);
+                        r = self.sample_hc[1].lowpass(r);
+                    }
+                    let trim_gain = 10f32.powf(p.drone_sample_gain / 20.0);
+                    sl += l * sample_gain * 2.6 * trim_gain;
+                    sr_ += r * sample_gain * 2.6 * trim_gain;
                     if self.counter % 64 == 1 {
+                        for f in self.sample_hp.iter_mut() {
+                            f.set(p.drone_low_cut, 0.707, sr);
+                        }
+                        for f in self.sample_hc.iter_mut() {
+                            f.set(p.drone_high_cut, 0.707, sr);
+                        }
                         let cut = if p.drone_sample_mode == SampleDroneMode::Loop { 1500.0 * 2f32.powf(c * 4.0) } else { 18000.0 };
                         self.sample_lp_l.set(cut, sr);
                         self.sample_lp_r.set(cut, sr);
@@ -823,6 +843,10 @@ fn render_sample(
         let (l1, r1) = smp.frame(i + 1);
         (l0 + (l1 - l0) * f, r0 + (r1 - r0) * f)
     };
+    // the part of the file the user kept
+    let ra = (p.drone_trim_start.clamp(0.0, 0.99) as f64 * frames as f64).floor();
+    let rb = (p.drone_trim_end.clamp(0.0, 1.0) as f64 * frames as f64).floor().clamp(ra + 64.0, (frames - 2) as f64);
+    let rlen = (rb - ra).max(64.0);
     let width = p.drone_width;
     let stream_norm = 1.0 / (streams as f32).sqrt();
     let (mut ol, mut or) = (0.0f32, 0.0f32);
@@ -844,12 +868,12 @@ fn render_sample(
                         let mut step = ratio(k) * rate * jitter;
                         let len = size as u32;
                         let span = step * len as f64;
-                        let mut start = center as f64 * frames as f64;
+                        let mut start = ra + center as f64 * rlen;
                         if rng.unit() < p.drone_grain_reverse {
                             step = -step;
-                            start = (start + span).min((frames - 2) as f64);
-                        } else if start + span >= (frames - 2) as f64 {
-                            start = ((frames - 2) as f64 - span).max(0.0);
+                            start = (start + span).min(rb);
+                        } else if start + span >= rb {
+                            start = (rb - span).max(ra);
                         }
                         let (pl, pr) = pan_gains(rng.bipolar() * width);
                         *g = Grain { active: true, pos: start, step, age: 0, len, amp: amp * stream_norm, pan_l: pl, pan_r: pr };
@@ -879,8 +903,8 @@ fn render_sample(
             }
         }
         SampleDroneMode::Loop => {
-            let ls = (p.drone_loop_start.clamp(0.0, 0.98) * frames as f32) as f64;
-            let max_len = (frames as f64 - 2.0 - ls).max(64.0);
+            let ls = ra + p.drone_loop_start.clamp(0.0, 0.98) as f64 * rlen;
+            let max_len = (rb - ls).max(64.0);
             let len = (p.drone_loop_length.clamp(0.01, 1.0) as f64 * max_len).max(sr as f64 * 0.05).min(max_len);
             let xf = (p.drone_loop_xfade.clamp(0.0, 1.0) as f64 * len * 0.5).max(16.0);
             let le = ls + len;
