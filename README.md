@@ -27,7 +27,7 @@ runtime, plugins or web view.
 ## Highlights
 
 - **Sound and image from one clock.** The audio engine computes every collision to the exact sample. The visuals evaluate the same formula, so a ball lights up the moment its note sounds. Output latency is measured and compensated automatically.
-- **53 synthesized instruments.** Bells, mallets, glass, wood, pipes, bouncing ball bearings, spinning coins, blown bottles, bowed saws, plucked strings and more. Most are built with modal synthesis (a bank of tuned resonators struck, bounced, rubbed or blown). You can also load your own sample, and its pitch is detected automatically.
+- **53 synthesized instruments.** Bells, mallets, glass, wood, pipes, bouncing ball bearings, spinning coins, blown bottles, bowed saws, plucked strings and more. Most are built with modal synthesis (a bank of tuned resonators struck, bounced, rubbed or blown). You can also load your own sample and edit it in place: trim it on the waveform, fade, reverse, loop, tune and filter it.
 - **A full drone engine.** 14 sources (choir formants, tanpura, bowed strings, wind, FM, organ…), chords and progressions that change on each unison, filter and LFOs, layers and effects. It can also make **granular clouds or seamless loops from any audio file**.
 - **28 visual presets × 22 palettes**, from a 3D pendulum-wave machine to aurora curtains, ridgelines and a harmonograph, with sparkles, shockwaves, comet trails, 10 ball shapes, starfields, nebulae, synthwave suns, kaleidoscope and camera motion.
 - **A calm, full-screen interface.** The visuals fill the window; controls live in a glass sidebar with live previews of every scene, visual, palette and background, and a floating transport that fades away when you stop moving the mouse.
@@ -125,14 +125,21 @@ shorter, like real objects, and harder hits sound brighter.
 Each note has a full ADSR envelope, note length, brightness, stereo width and panning (spread, follow the collision side, or centered),
 plus 26 scales, 12-TET or just intonation, and an adjustable A4 reference.
 
-**Your own sample:** WAV, FLAC, MP3, OGG or AIFF. Leading silence is trimmed so the attack lands on the collision, and the pitch is auto-detected.
+**Your own sample:** WAV, FLAC, MP3, OGG or AIFF. Leading silence is trimmed so the attack lands on the collision, and the pitch is auto-detected. The built-in editor lets you:
+- **Trim** by dragging the start and end handles on the waveform (or type exact times), and slide the kept region around.
+- **Shape** it with fade in and fade out, **reverse** it, or **loop** the region with a smooth crossfade while notes are held.
+- Set **gain** and **fine tune**, or turn off **Follow notes** so every hit plays at the sample's own pitch (good for drums and textures).
+- **Filter** it with a low-pass, high-pass or band-pass filter with resonance, plus an envelope amount that sweeps the cutoff with each note. A response curve shows what the filter does.
+- **Audition** the result with a playhead running across the waveform.
+
+![Sample editor](docs/sample-editor.png)
 </details>
 
 <details>
 <summary><b>Drone</b></summary>
 
 - **Sources:** warm saws, pure sines, organ drawbars, shimmer, supersaw, hollow PWM pulse, formant choir (vowel morph), string ensemble, glass harmonics, FM bell pad, whistling wind, tanpura (with jawari buzz), bowed strings, or **your sample**. A *Character* knob takes on a meaning that suits each source.
-- **Samples as drones:** a **granular cloud** (grain size, density, position, scan, spray, pitch jitter, reverse) or a **crossfaded loop** (start, length, crossfade). Pitched material follows the chord, and unpitched textures (rain, ocean) can stay at their own pitch. A sample can also be layered under any synth source.
+- **Samples as drones:** a **granular cloud** (grain size, density, position, scan, spray, pitch jitter, reverse) or a **crossfaded loop** (start, length, crossfade). Pitched material follows the chord, and unpitched textures (rain, ocean) can stay at their own pitch. A sample can also be layered under any synth source. Drone samples get the same waveform trim, plus gain, low cut and high cut for cleaning up field recordings.
 - **Harmony:** 16 chords, 4 voicings, and 9 progressions that change exactly at the pendulums' unisons, with adjustable glide.
 - **Movement:** multimode filter with resonance, an LFO (sine, triangle, random drift, random steps), sync swell, tremolo, auto-pan and tape-style pitch drift.
 - **Layers &amp; FX:** sub, shimmer octaves, air noise, drive, chorus, ducking under the notes, and a separate reverb send.

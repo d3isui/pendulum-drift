@@ -79,6 +79,52 @@ fn short_root(i: usize) -> &'static str {
     ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][i % 12]
 }
 
+/// Magnitude response of the sample filter, so cutoff and resonance are visible.
+fn filter_curve(ui: &mut Ui, kind: SampleFilter, cutoff: f32, res: f32, accent: Color32) {
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 56.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(R_SM), WELL);
+    let inner = rect.shrink2(vec2(8.0, 6.0));
+    let q = 0.6 + res * res * 11.0;
+    let n = 96;
+    let (fmin, fmax) = (20f32, 20000f32);
+    let pts: Vec<egui::Pos2> = (0..=n)
+        .map(|k| {
+            let s = k as f32 / n as f32;
+            let f = fmin * (fmax / fmin).powf(s);
+            let x = f / cutoff;
+            let den = ((1.0 - x * x).powi(2) + (x / q).powi(2)).sqrt().max(1e-6);
+            let mag = match kind {
+                SampleFilter::LowPass => 1.0 / den,
+                SampleFilter::HighPass => x * x / den,
+                _ => (x / q) / den,
+            };
+            let db = (20.0 * mag.max(1e-6).log10()).clamp(-36.0, 24.0);
+            let y = inner.top() + inner.height() * (1.0 - (db + 36.0) / 60.0);
+            pos2(inner.left() + inner.width() * s, y)
+        })
+        .collect();
+    let zero = inner.top() + inner.height() * (1.0 - 36.0 / 60.0);
+    painter.line_segment([pos2(inner.left(), zero), pos2(inner.right(), zero)], Stroke::new(1.0, HAIRLINE));
+    let mut b = Batch::new(1.0 / ui.ctx().pixels_per_point());
+    for k in 0..n {
+        let (p0, p1) = (pts[k], pts[k + 1]);
+        b.quad_cols(
+            [p0, p1, pos2(p1.x, inner.bottom()), pos2(p0.x, inner.bottom())],
+            [gfx::alpha(accent, 0.25), gfx::alpha(accent, 0.25), gfx::alpha(accent, 0.02), gfx::alpha(accent, 0.02)],
+        );
+    }
+    b.polyline(&pts, 1.8, accent, false);
+    b.flush(&painter);
+    let cx = inner.left() + inner.width() * ((cutoff / fmin).ln() / (fmax / fmin).ln());
+    painter.line_segment([pos2(cx, inner.top()), pos2(cx, inner.bottom())], Stroke::new(1.0, gfx::alpha(TEXT_3, 0.6)));
+    for (f, l) in [(100.0f32, "100"), (1000.0, "1k"), (10000.0, "10k")] {
+        let x = inner.left() + inner.width() * ((f / fmin).ln() / (fmax / fmin).ln());
+        painter.text(pos2(x, rect.bottom() - 2.0), egui::Align2::CENTER_BOTTOM, l, body(9.5), TEXT_3);
+    }
+}
+
 /// The ADSR envelope as a small filled graph, so the four knobs read as one shape.
 fn envelope_graph(ui: &mut Ui, p: &Params, accent: Color32) {
     let w = ui.available_width();
@@ -122,7 +168,194 @@ fn envelope_graph(ui: &mut Ui, p: &Params, accent: Color32) {
     painter.text(pos2(off + 4.0, inner.top()), egui::Align2::LEFT_TOP, "note off", body(10.5), TEXT_3);
 }
 
+/// Cached waveform overview for a sample (recomputed only when the sample changes).
+fn peaks_cached<'a>(cache: &'a mut Option<(usize, Vec<(f32, f32)>)>, s: &Option<std::sync::Arc<crate::sample::SampleData>>) -> &'a [(f32, f32)] {
+    match s {
+        Some(s) => {
+            let key = std::sync::Arc::as_ptr(s) as usize;
+            if cache.as_ref().map(|c| c.0) != Some(key) {
+                *cache = Some((key, s.peaks(720)));
+            }
+            &cache.as_ref().unwrap().1
+        }
+        None => &[],
+    }
+}
+
+/// A quiet sub-heading inside a card.
+fn section(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).font(strong(12.5)).color(TEXT_2));
+}
+
+fn secs(v: f32) -> String {
+    if v < 1.0 {
+        format!("{:.0} ms", v * 1000.0)
+    } else {
+        format!("{v:.2} s")
+    }
+}
+
 impl PendulumApp {
+    /// The instrument-sample editor: load, trim, shape, filter, audition.
+    fn sample_editor(&mut self, ui: &mut Ui, acc: Color32, want_dialog: &mut bool, want_path: &mut Option<PathBuf>) {
+        let mut audition = false;
+        let mut reset = false;
+        let now = self.shared.now();
+        let has = self.sample.is_some();
+        card_with(
+            ui,
+            "Your sample",
+            acc,
+            |ui| {
+                if has && chip(ui, "Reset edits", false, acc).on_hover_text("Whole file, no fades, filter off").clicked() {
+                    reset = true;
+                }
+            },
+            |ui| {
+                ui.label(RichText::new(&self.sample_status).font(body(12.0)).color(TEXT_2));
+                ui.horizontal_wrapped(|ui| {
+                    if action_button(ui, Icon::Folder, if has { "Replace…" } else { "Load sample…" }, !has).clicked() {
+                        *want_dialog = true;
+                    }
+                    if has && action_button(ui, Icon::Play, "Audition", true).on_hover_text("Play the edited sample at its root note").clicked() {
+                        audition = true;
+                    }
+                    if !has {
+                        help(ui, "or drop a file on the window");
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.sample_path_input).hint_text("/path/to/sound.wav").desired_width(ui.available_width() - 64.0));
+                    if ui.button("Load").clicked() && !self.sample_path_input.trim().is_empty() {
+                        *want_path = Some(PathBuf::from(self.sample_path_input.trim()));
+                    }
+                });
+                let Some(smp) = self.sample.clone() else { return };
+                let dur = smp.duration().max(1e-3);
+                let se = &mut self.params.sample_edit;
+
+                // ---- trim
+                ui.add_space(SP_1);
+                section(ui, "Trim");
+                let playhead = self.audition_at.and_then(|t0| {
+                    let t = (now - t0) as f32 * 2f32.powf(se.fine / 1200.0);
+                    let region = (se.end - se.start) * dur;
+                    let held = self.params.note_length + self.params.release;
+                    if se.looped {
+                        if t > held.max(0.3) {
+                            return None;
+                        }
+                        let xf = (se.fade_out / 1000.0).min(region * 0.45);
+                        let loop_len = (region - xf).max(1e-3);
+                        let x = if t < region { t } else { xf + (t - region) % loop_len };
+                        Some(if se.reverse { se.end - x / dur } else { se.start + x / dur })
+                    } else if t < region {
+                        Some(if se.reverse { se.end - t / dur } else { se.start + t / dur })
+                    } else {
+                        None
+                    }
+                });
+                if playhead.is_some() {
+                    ui.ctx().request_repaint();
+                }
+                let marks = WaveMarks {
+                    fade_in: se.fade_in / 1000.0 / dur,
+                    fade_out: se.fade_out / 1000.0 / dur,
+                    reverse: se.reverse,
+                    looped: se.looped,
+                    playhead,
+                    window: None,
+                    show_envelope: true,
+                };
+                let peaks = peaks_cached(&mut self.sample_peaks, &self.sample);
+                wave_editor(ui, "sample_wave", peaks, &mut se.start, &mut se.end, marks, acc);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let mut s = se.start * dur;
+                    let mut e = se.end * dur;
+                    ui.label(RichText::new("Start").font(body(12.0)).color(TEXT_2));
+                    if ui.add(egui::DragValue::new(&mut s).range(0.0..=dur).speed(dur as f64 / 800.0).max_decimals(3).suffix(" s")).changed() {
+                        se.start = (s / dur).min(se.end - 0.004);
+                    }
+                    ui.label(RichText::new("End").font(body(12.0)).color(TEXT_2));
+                    if ui.add(egui::DragValue::new(&mut e).range(0.0..=dur).speed(dur as f64 / 800.0).max_decimals(3).suffix(" s")).changed() {
+                        se.end = (e / dur).max(se.start + 0.004);
+                    }
+                    ui.label(RichText::new(format!("· {} kept", secs((se.end - se.start) * dur))).font(body(12.0)).color(TEXT_3));
+                });
+
+                // ---- playback
+                ui.add_space(SP_1);
+                section(ui, "Playback");
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                    if chip(ui, "Reverse", se.reverse, acc).on_hover_text("Play the region backwards").clicked() {
+                        se.reverse = !se.reverse;
+                    }
+                    if chip(ui, "Loop", se.looped, acc).on_hover_text("Repeat the region while a note is held. Raise Sustain in the envelope to hear it.").clicked() {
+                        se.looped = !se.looped;
+                    }
+                    if chip(ui, "Follow notes", se.keytrack, acc).on_hover_text("Off: every hit plays at the sample's own pitch, good for drums and textures").clicked() {
+                        se.keytrack = !se.keytrack;
+                    }
+                });
+                knob_row(ui, |ui| {
+                    Knob::new("Fade in", &mut se.fade_in, 0.0, 2000.0, 2.0).log().unit("ms").decimals(0).accent(acc).tip("Smooths the start of the region").show(ui);
+                    Knob::new(if se.looped { "Crossfade" } else { "Fade out" }, &mut se.fade_out, 0.0, 4000.0, 30.0)
+                        .log()
+                        .unit("ms")
+                        .decimals(0)
+                        .accent(acc)
+                        .tip(if se.looped { "Blend between the loop's end and its start" } else { "Smooths the end of the region" })
+                        .show(ui);
+                    Knob::new("Gain", &mut se.gain_db, -36.0, 18.0, 0.0).decimals(1).unit("dB").accent(acc).show(ui);
+                    Knob::new("Fine", &mut se.fine, -100.0, 100.0, 0.0).decimals(0).unit("ct").accent(acc).tip("Fine tune").show(ui);
+                });
+                if se.looped && self.params.sustain < 0.05 {
+                    help(ui, "Tip: loops shine with some Sustain in the envelope below.");
+                }
+                let r = self.params.sample_root;
+                slider_row(ui, "Root note", &mut self.params.sample_root, 12..=108, note_name(r), "The note the recording sounds at");
+                if let Some((m, cents)) = self.detected {
+                    ui.horizontal(|ui| {
+                        help(ui, &format!("Detected {} ({:+.0} ct)", note_name(m), cents));
+                        if chip(ui, "Use", false, acc).clicked() {
+                            self.params.sample_root = m;
+                            self.params.sample_edit.fine = -cents.round();
+                        }
+                    });
+                }
+
+                // ---- filter
+                let se = &mut self.params.sample_edit;
+                ui.add_space(SP_1);
+                section(ui, "Filter");
+                segmented(
+                    ui,
+                    &mut se.filter,
+                    &[(SampleFilter::Off, "Off"), (SampleFilter::LowPass, "Low-pass"), (SampleFilter::HighPass, "High-pass"), (SampleFilter::BandPass, "Band")],
+                );
+                if se.filter != SampleFilter::Off {
+                    filter_curve(ui, se.filter, se.cutoff, se.resonance, acc);
+                    knob_row(ui, |ui| {
+                        Knob::new("Cutoff", &mut se.cutoff, 20.0, 20000.0, 4000.0).log().unit("Hz").decimals(0).accent(acc).show(ui);
+                        Knob::new("Resonance", &mut se.resonance, 0.0, 1.0, 0.2).percent().accent(acc).show(ui);
+                        Knob::new("Env amount", &mut se.filter_env, -4.0, 4.0, 0.0).decimals(1).unit("oct").accent(acc).tip("The note's envelope sweeps the cutoff: positive opens, negative closes").show(ui);
+                    });
+                }
+            },
+        );
+        if reset {
+            self.params.sample_edit = SampleEdit::default();
+        }
+        if audition {
+            self.audition_at = Some(self.shared.now());
+            // push the latest edits before the note plays
+            self.sync_params();
+            let _ = self.tx.send(Command::Audition(self.params.sample_root));
+        }
+    }
+
     // ================================================================== SCENES
     pub(crate) fn tab_scenes(&mut self, ui: &mut Ui) {
         let time = self.shared.now();
@@ -370,33 +603,7 @@ impl PendulumApp {
         }
 
         if self.instr_cat == "Your sample" || self.params.instrument == InstrumentKind::Sample {
-            card(ui, "Your sample", acc, |ui| {
-                ui.label(RichText::new(&self.sample_status).font(body(12.0)).color(TEXT_2));
-                ui.horizontal(|ui| {
-                    if action_button(ui, Icon::Folder, "Load sample…", true).clicked() {
-                        want_dialog = true;
-                    }
-                    help(ui, "or drop a file on the window");
-                });
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.sample_path_input).hint_text("/path/to/sound.wav").desired_width(ui.available_width() - 64.0));
-                    if ui.button("Load").clicked() && !self.sample_path_input.trim().is_empty() {
-                        want_path = Some(PathBuf::from(self.sample_path_input.trim()));
-                    }
-                });
-                if self.sample.is_some() {
-                    let r = self.params.sample_root;
-                    slider_row(ui, "Root note", &mut self.params.sample_root, 12..=108, note_name(r), "The note the recording sounds at");
-                    if let Some((m, cents)) = self.detected {
-                        ui.horizontal(|ui| {
-                            help(ui, &format!("Detected {} ({:+.0} ct)", note_name(m), cents));
-                            if chip(ui, "Use", false, acc).clicked() {
-                                self.params.sample_root = m;
-                            }
-                        });
-                    }
-                }
-            });
+            self.sample_editor(ui, acc, &mut want_dialog, &mut want_path);
         }
         if want_dialog {
             self.open_dialog("sample");
@@ -596,6 +803,43 @@ impl PendulumApp {
                 }
             });
             help(ui, "Anything works: a sung note, a field recording, rain. Up to 5 minutes.");
+            if let Some(smp) = self.drone_sample.clone() {
+                let dur = smp.duration().max(1e-3);
+                let p = &self.params;
+                let (a, b) = (p.drone_trim_start, p.drone_trim_end);
+                let span = b - a;
+                let window = match p.drone_sample_mode {
+                    SampleDroneMode::Granular => {
+                        let c = a + p.drone_grain_position * span;
+                        let half = (p.drone_grain_spray * 0.5 * span).max(p.drone_grain_size / 1000.0 / dur * 0.5);
+                        Some(((c - half).max(a), (c + half).min(b)))
+                    }
+                    SampleDroneMode::Loop => {
+                        let ls = a + p.drone_loop_start * span;
+                        Some((ls, (ls + p.drone_loop_length * (b - ls)).min(b)))
+                    }
+                };
+                ui.add_space(SP_1);
+                section(ui, "Region");
+                let peaks = peaks_cached(&mut self.drone_peaks, &self.drone_sample);
+                let p = &mut self.params;
+                let marks = WaveMarks { window, ..Default::default() };
+                wave_editor(ui, "drone_wave", peaks, &mut p.drone_trim_start, &mut p.drone_trim_end, marks, acc);
+                help(
+                    ui,
+                    &format!(
+                        "{} of {} in use. The tinted band is where {} play from.",
+                        secs((p.drone_trim_end - p.drone_trim_start) * dur),
+                        secs(dur),
+                        if p.drone_sample_mode == SampleDroneMode::Loop { "the loop and its crossfade" } else { "grains" }
+                    ),
+                );
+                knob_row(ui, |ui| {
+                    Knob::new("Gain", &mut p.drone_sample_gain, -36.0, 18.0, 0.0).decimals(1).unit("dB").accent(acc).show(ui);
+                    Knob::new("Low cut", &mut p.drone_low_cut, 20.0, 4000.0, 20.0).log().unit("Hz").decimals(0).accent(acc).tip("Removes rumble and handling noise").show(ui);
+                    Knob::new("High cut", &mut p.drone_high_cut, 200.0, 20000.0, 20000.0).log().unit("Hz").decimals(0).accent(acc).tip("Softens hiss and harsh highs").show(ui);
+                });
+            }
             let p = &mut self.params;
             if self.drone_sample.is_some() || p.drone_timbre == DroneTimbre::Sample {
                 ui.add_space(SP_1);

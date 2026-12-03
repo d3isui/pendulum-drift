@@ -20,6 +20,8 @@ pub enum Command {
     Restart,
     Play(bool),
     AllNotesOff,
+    /// Play one note of the current instrument right now (used to audition samples).
+    Audition(i32),
 }
 
 struct Event {
@@ -106,6 +108,7 @@ impl Engine {
                 }
             }
             Command::Play(on) => self.playing = on,
+            Command::Audition(midi) => self.audition(midi),
             Command::AllNotesOff => {
                 for v in self.voices.iter_mut() {
                     if v.active() {
@@ -246,7 +249,34 @@ impl Engine {
             length: self.p.note_length,
             brightness: (self.p.brightness * (0.75 + 0.25 * vel)).clamp(0.0, 1.0),
             sample_root_freq: self.sample_root_freq,
+            sample_edit: self.p.sample_edit,
         };
+        self.spawn(note);
+    }
+
+    fn audition(&mut self, midi: i32) {
+        if self.p.instrument == InstrumentKind::Sample && self.sample.is_none() {
+            return;
+        }
+        let note = NoteOn {
+            freq: midi_to_freq(midi as f32, self.p.a4),
+            velocity: 0.85,
+            pan: 0.0,
+            pendulum: usize::MAX,
+            delay: 0,
+            attack: self.p.attack,
+            decay: self.p.decay,
+            sustain: self.p.sustain,
+            release: self.p.release,
+            length: self.p.note_length,
+            brightness: self.p.brightness,
+            sample_root_freq: self.sample_root_freq,
+            sample_edit: self.p.sample_edit,
+        };
+        self.spawn(note);
+    }
+
+    fn spawn(&mut self, note: NoteOn) {
 
         // polyphony limit: fade out the quietest voice if we're at the limit
         let active = self.voices.iter().filter(|v| v.active()).count();
@@ -591,5 +621,76 @@ mod levels {
             }
             println!("{:28}{}", kind.label(), out);
         }
+    }
+}
+
+#[cfg(test)]
+mod sample_edit_tests {
+    use super::*;
+
+    /// 0.5 s of a 440 Hz tone followed by 0.5 s of silence.
+    fn half_tone() -> Arc<SampleData> {
+        let sr = 48_000usize;
+        let data: Vec<f32> = (0..sr)
+            .flat_map(|i| {
+                let v = if i < sr / 2 { (std::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin() * 0.5 } else { 0.0 };
+                [v, v]
+            })
+            .collect();
+        Arc::new(SampleData::from_interleaved("half", sr as u32, data))
+    }
+
+    /// Auditions one note and returns RMS per 50 ms window.
+    fn audition(edit: SampleEdit, sustain: f32, secs: f32) -> Vec<f32> {
+        let mut p = Params::default();
+        p.instrument = InstrumentKind::Sample;
+        p.drone_on = false;
+        p.reverb_mix = 0.0;
+        p.delay_mix = 0.0;
+        p.attack = 0.001;
+        p.decay = 5.0;
+        p.sustain = sustain;
+        p.note_length = secs;
+        p.release = 0.05;
+        p.sample_edit = edit;
+        let mut e = Engine::new(48_000.0, p.clone());
+        e.handle(Command::SetSample(Some(half_tone())));
+        e.handle(Command::Play(false));
+        e.handle(Command::Audition(p.sample_root));
+        let mut buf = vec![0.0f32; 2400 * 2];
+        let mut out = vec![];
+        for _ in 0..(secs / 0.05) as usize {
+            e.process_interleaved(&mut buf, 2);
+            assert!(buf.iter().all(|s| s.is_finite()));
+            out.push((buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt());
+        }
+        out
+    }
+
+    #[test]
+    fn trimming_to_the_silent_half_is_silent() {
+        let silent = audition(SampleEdit { start: 0.55, end: 1.0, ..Default::default() }, 0.0, 0.4);
+        assert!(silent.iter().all(|v| *v < 1e-4), "{silent:?}");
+        let loud = audition(SampleEdit { start: 0.0, end: 0.45, ..Default::default() }, 0.0, 0.4);
+        assert!(loud[1] > 0.02, "{loud:?}");
+    }
+
+    #[test]
+    fn reverse_and_loop_keep_sounding() {
+        // region is the tone only (0.25 s); looping keeps it going for the whole held note
+        let edit = SampleEdit { start: 0.25, end: 0.5, looped: true, reverse: true, fade_out: 40.0, ..Default::default() };
+        let held = audition(edit, 1.0, 1.2);
+        assert!(held[18] > 0.02, "loop stopped early: {held:?}");
+        let once = audition(SampleEdit { looped: false, ..edit }, 1.0, 1.2);
+        assert!(once[18] < 1e-3, "one-shot should have ended: {once:?}");
+    }
+
+    #[test]
+    fn filter_and_gain_change_level() {
+        let base = audition(SampleEdit::default(), 0.0, 0.3)[2];
+        let quiet = audition(SampleEdit { gain_db: -12.0, ..Default::default() }, 0.0, 0.3)[2];
+        assert!((quiet / base - 0.25).abs() < 0.05, "gain: {base} vs {quiet}");
+        let hp = audition(SampleEdit { filter: SampleFilter::HighPass, cutoff: 5000.0, ..Default::default() }, 0.0, 0.3)[2];
+        assert!(hp < base * 0.2, "high-pass should remove a 440 Hz tone: {base} vs {hp}");
     }
 }

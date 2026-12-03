@@ -2,7 +2,7 @@
 //! (or a user-loaded sample).
 
 use crate::dsp::*;
-use crate::params::InstrumentKind;
+use crate::params::{InstrumentKind, SampleEdit, SampleFilter};
 use crate::sample::SampleData;
 use std::sync::Arc;
 
@@ -747,6 +747,7 @@ pub struct NoteOn {
     pub length: f32,
     pub brightness: f32,
     pub sample_root_freq: f32,
+    pub sample_edit: SampleEdit,
 }
 
 pub struct Voice {
@@ -789,6 +790,14 @@ pub struct Voice {
     sample: Option<Arc<SampleData>>,
     s_pos: f64,
     s_step: f64,
+    s_edit: SampleEdit,
+    s_off: f64,
+    s_len: f64,
+    s_fin: f64,
+    s_fout: f64,
+    s_gain: f32,
+    s_wrapped: bool,
+    svf_r: Svf,
     // filters
     svf: Svf,
     svf_base: f32,
@@ -860,6 +869,14 @@ impl Voice {
             s_pos: 0.0,
             s_step: 1.0,
             svf: Svf::default(),
+            svf_r: Svf::default(),
+            s_edit: SampleEdit::default(),
+            s_off: 0.0,
+            s_len: 0.0,
+            s_fin: 1.0,
+            s_fout: 1.0,
+            s_gain: 1.0,
+            s_wrapped: false,
             svf_base: 1000.0,
             svf_env: 0.0,
             tone: OnePole::default(),
@@ -990,9 +1007,23 @@ impl Voice {
             Body::Sample => {
                 self.sample = sample.cloned();
                 if let Some(s) = sample {
+                    let se = n.sample_edit;
+                    let total = s.frames() as f64;
+                    let a = (se.start as f64 * total).floor().clamp(0.0, (total - 3.0).max(0.0));
+                    let b = (se.end as f64 * total).floor().clamp(a + 2.0, (total - 1.0).max(a + 2.0));
+                    self.s_edit = se;
+                    self.s_off = a;
+                    self.s_len = b - a;
                     self.s_pos = 0.0;
-                    self.s_step =
-                        (n.freq / n.sample_root_freq.max(1.0)) as f64 * (s.sample_rate as f64 / sr as f64);
+                    self.s_wrapped = false;
+                    let pitch = if se.keytrack { (n.freq / n.sample_root_freq.max(1.0)) as f64 } else { 1.0 };
+                    self.s_step = pitch * 2f64.powf(se.fine as f64 / 1200.0) * (s.sample_rate as f64 / sr as f64);
+                    let ms = s.sample_rate as f64 / 1000.0;
+                    self.s_fin = (se.fade_in as f64 * ms).max(1.0).min(self.s_len * 0.5);
+                    self.s_fout = (se.fade_out as f64 * ms).max(1.0).min(self.s_len * 0.45);
+                    self.s_gain = 10f32.powf(se.gain_db / 20.0);
+                    self.svf.reset();
+                    self.svf_r.reset();
                 }
             }
             Body::None => {}
@@ -1217,19 +1248,64 @@ impl Voice {
                 }
                 Body::Sample => {
                     if let Some(smp) = &self.sample {
-                        let idx = self.s_pos as usize;
-                        if idx + 1 >= smp.frames() {
+                        let se = self.s_edit;
+                        let (off, len) = (self.s_off, self.s_len);
+                        let x = self.s_pos;
+                        if !se.looped && x >= len - 1.0 {
                             self.env.stage = Stage::Idle;
                             break;
                         }
-                        let f = (self.s_pos - idx as f64) as f32;
-                        let (l0, r0) = smp.frame(idx);
-                        let (l1, r1) = smp.frame(idx + 1);
-                        let l = l0 + (l1 - l0) * f;
-                        let rr = r0 + (r1 - r0) * f;
+                        let last = smp.frames().saturating_sub(2);
+                        let read = |x: f64| -> (f32, f32) {
+                            let p = if se.reverse { off + len - 1.0 - x } else { off + x };
+                            let p = p.max(0.0);
+                            let idx = (p as usize).min(last);
+                            let f = (p - idx as f64).clamp(0.0, 1.0) as f32;
+                            let (l0, r0) = smp.frame(idx);
+                            let (l1, r1) = smp.frame(idx + 1);
+                            (l0 + (l1 - l0) * f, r0 + (r1 - r0) * f)
+                        };
+                        let (mut l, mut rr) = read(x);
+                        let mut g = 1.0f32;
+                        if !self.s_wrapped && x < self.s_fin {
+                            g *= (x / self.s_fin) as f32;
+                        }
+                        let xf = self.s_fout;
+                        if se.looped {
+                            if x >= len - xf {
+                                // equal-power crossfade from the region's end into its start
+                                let t = ((x - (len - xf)) / xf).clamp(0.0, 1.0) as f32;
+                                let (l2, r2) = read(x - (len - xf));
+                                let (ga, gb) = ((1.0 - t).sqrt(), t.sqrt());
+                                l = l * ga + l2 * gb;
+                                rr = rr * ga + r2 * gb;
+                            }
+                        } else if x > len - xf {
+                            g *= ((len - x) / xf).clamp(0.0, 1.0) as f32;
+                        }
                         self.s_pos += self.s_step * pm as f64;
-                        let tl = l * e * gain;
-                        let tr = rr * e * gain;
+                        if se.looped && self.s_pos >= len {
+                            self.s_pos -= len - xf;
+                            self.s_wrapped = true;
+                        }
+                        if se.filter != SampleFilter::Off {
+                            if self.age % 32 == 1 {
+                                let cut = se.cutoff * 2f32.powf(se.filter_env * e);
+                                let q = 0.6 + se.resonance * se.resonance * 11.0;
+                                self.svf.set(cut, q, sr);
+                                self.svf_r.set(cut, q, sr);
+                            }
+                            let (al, bl, hl) = self.svf.process3(l);
+                            let (ar, br, hr) = self.svf_r.process3(rr);
+                            (l, rr) = match se.filter {
+                                SampleFilter::LowPass => (al, ar),
+                                SampleFilter::HighPass => (hl, hr),
+                                _ => (bl, br),
+                            };
+                        }
+                        let k = e * gain * g * self.s_gain;
+                        let tl = l * k;
+                        let tr = rr * k;
                         // sample keeps its own stereo image, pan as balance
                         out_l[i] += tl * self.gl * std::f32::consts::SQRT_2;
                         out_r[i] += tr * self.gr * std::f32::consts::SQRT_2;

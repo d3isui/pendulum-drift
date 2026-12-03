@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.0 — sample editor
+
+- **Sample editor** for your own instrument samples: a waveform with draggable trim handles (and exact start/end times), fade in and fade out, reverse, loop with crossfade, gain, fine tune, and *Follow notes* on/off.
+- **Sample filter:** low-pass, high-pass or band-pass with resonance and an envelope amount, shown as a live response curve.
+- **Audition** button plays the edited sample with a playhead across the waveform.
+- **Drone samples:** trim the region grains and loops play from on the waveform, see where they play, and set gain, low cut and high cut.
+- Loading a different file resets the edits; presets save every edit.
+
 ## v0.6.0 — the visual release
 
 - **New interface.** The visuals fill the window. Controls moved into a glass sidebar with six tabs (Scenes, Motion, Sound, Drone, Visuals, Settings) and a floating transport with cycle progress, countdown to unison, sync meter and level meters. It fades out when the mouse rests.
