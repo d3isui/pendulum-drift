@@ -13,8 +13,12 @@ mod instruments;
 mod params;
 mod sample;
 mod scenes;
+mod icons;
+mod shell;
+mod tabs;
+mod theme;
+mod ui_kit;
 mod visuals;
-mod widgets;
 
 use std::path::PathBuf;
 use std::sync::Arc;
