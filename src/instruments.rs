@@ -158,18 +158,8 @@ const GONG: &[Partial] = &[
 const BONANG: &[Partial] = &[p(1.0, 1.0, 2.6), p(1.52, 0.25, 1.4), p(2.0, 0.42, 1.8), p(3.04, 0.15, 1.0), p(4.6, 0.06, 0.6)];
 const CROTALE: &[Partial] = &[p(1.0, 1.0, 7.0), p(2.04, 0.5, 4.5), p(3.82, 0.3, 3.0), p(6.1, 0.15, 2.0), p(8.7, 0.06, 1.2)];
 const COWBELL: &[Partial] = &[p(1.0, 1.0, 0.4), p(1.48, 0.85, 0.35), p(2.62, 0.3, 0.18), p(3.3, 0.15, 0.12)];
-const TINCAN: &[Partial] = &[
-    p(1.0, 1.0, 0.45),
-    p(1.33, 0.7, 0.4),
-    p(1.87, 0.6, 0.35),
-    p(2.41, 0.5, 0.3),
-    p(3.07, 0.4, 0.22),
-    p(3.9, 0.3, 0.16),
-    p(4.8, 0.2, 0.12),
-];
 const TONGUE: &[Partial] = &[p(1.0, 1.0, 2.4), p(2.0, 0.32, 1.5), p(3.0, 0.12, 0.9), p(4.13, 0.05, 0.5)];
 const GLASS: &[Partial] = &[p(1.0, 1.0, 1.4), p(2.32, 0.42, 0.8), p(4.25, 0.22, 0.45), p(6.63, 0.1, 0.25)];
-const TOY: &[Partial] = &[p(1.0, 1.0, 1.8), p(5.8, 0.33, 0.35), p(13.7, 0.12, 0.12)];
 const PIPE_CLOSED: &[Partial] = &[p(1.0, 1.0, 0.38), p(3.0, 0.32, 0.22), p(5.0, 0.14, 0.13), p(7.0, 0.06, 0.08)];
 const PIPE_OPEN: &[Partial] = &[p(1.0, 1.0, 0.42), p(2.0, 0.4, 0.26), p(3.0, 0.2, 0.16), p(4.0, 0.1, 0.1)];
 const BAMBOO: &[Partial] = &[p(1.0, 1.0, 0.38), p(2.53, 0.5, 0.2), p(4.62, 0.25, 0.12), p(7.1, 0.08, 0.06)];
@@ -188,14 +178,136 @@ const STEEL_PLATE: &[Partial] = &[
 const GLASS_BOWL: &[Partial] = &[p(1.0, 1.0, 3.2), p(1.004, 0.5, 3.2), p(2.71, 0.5, 2.0), p(5.15, 0.25, 1.2), p(8.4, 0.1, 0.6)];
 const TABLE: &[Partial] = &[p(1.0, 1.0, 0.14), p(1.7, 0.6, 0.1), p(2.9, 0.3, 0.07), p(4.4, 0.12, 0.05)];
 const COIN: &[Partial] = &[p(1.0, 1.0, 0.9), p(2.3, 0.6, 0.7), p(3.9, 0.35, 0.45), p(5.7, 0.15, 0.3)];
-const HELMHOLTZ: &[Partial] = &[p(1.0, 1.0, 0.14), p(2.42, 0.05, 0.06)];
+const HELMHOLTZ: &[Partial] = &[p(1.0, 1.0, 0.32), p(2.42, 0.05, 0.08)];
 const OCARINA: &[Partial] = &[p(1.0, 1.0, 0.45)];
-const PANPIPE: &[Partial] = &[p(1.0, 1.0, 0.16), p(3.0, 0.1, 0.08), p(5.0, 0.04, 0.06)];
-const AEOLIAN: &[Partial] = &[p(1.0, 1.0, 0.1), p(2.0, 0.6, 0.08), p(3.0, 0.45, 0.07), p(4.0, 0.3, 0.06), p(5.0, 0.2, 0.05)];
+const PANPIPE: &[Partial] = &[p(1.0, 1.0, 0.30), p(3.0, 0.1, 0.12), p(5.0, 0.04, 0.08)];
+const AEOLIAN: &[Partial] = &[p(1.0, 1.0, 0.22), p(2.0, 0.6, 0.16), p(3.0, 0.45, 0.13), p(4.0, 0.3, 0.1), p(5.0, 0.2, 0.08)];
 const WINEGLASS: &[Partial] = &[p(1.0, 1.0, 2.5), p(2.32, 0.12, 1.2)];
 const BOWL_RUB: &[Partial] = &[p(1.0, 1.0, 6.0), p(1.0035, 0.8, 6.0), p(2.71, 0.25, 3.0)];
 const SAW_BLADE: &[Partial] = &[p(1.0, 1.0, 2.0), p(2.01, 0.04, 1.0)];
 const WATERPHONE: &[Partial] = &[p(1.0, 1.0, 2.5), p(1.62, 0.6, 2.0), p(2.71, 0.45, 1.6), p(3.93, 0.3, 1.2), p(5.4, 0.15, 0.9)];
+
+// Two small cymbals on a cord, tuned a hair apart so they shimmer against each other.
+const TINGSHA_MODES: &[Partial] = &[
+    p(1.0, 1.0, 9.0),
+    p(1.009, 0.5, 9.0),
+    p(2.32, 0.36, 5.0),
+    p(2.338, 0.2, 5.0),
+    p(4.05, 0.16, 3.0),
+    p(4.09, 0.12, 3.0),
+    p(6.2, 0.07, 1.6),
+];
+static TINGSHA: Recipe = struck(TINGSHA_MODES, 0.97, [0.001, 14.0, 0.0, 5.0, 3.0], 0.2, 0.0);
+
+/// An upright piano with the felt strip down: soft hammers, a little string stiffness,
+/// and two strings a hair apart on the lowest partials so the note blooms.
+static FELT_PIANO: Recipe = Recipe {
+    modal: None,
+    partials: &[
+        p(1.0, 1.0, 0.0),
+        p(1.0011, 0.55, 0.0),
+        p(2.002, 0.42, 4.0),
+        p(2.0055, 0.2, 4.0),
+        p(3.005, 0.24, 2.8),
+        p(4.011, 0.13, 2.0),
+        p(5.02, 0.075, 1.5),
+        p(6.035, 0.04, 1.1),
+        p(7.055, 0.022, 0.8),
+        p(8.08, 0.012, 0.6),
+    ],
+    fm: None,
+    body: Body::None,
+    click: 0.10,
+    pitch_drop: 0.0,
+    tremolo: NOFX,
+    vibrato: NOFX,
+    filter: None,
+    env: [0.004, 5.5, 0.0, 1.8, 1.4],
+    gain: 0.18,
+};
+/// Pairs of steel strings struck with light hammers: bright, with a slow shimmer between each pair.
+static DULCIMER: Recipe = Recipe {
+    modal: None,
+    partials: &[
+        p(1.0, 1.0, 0.0),
+        p(1.003, 0.8, 0.0),
+        p(2.0, 0.62, 3.2),
+        p(2.007, 0.45, 3.2),
+        p(3.0, 0.46, 2.4),
+        p(3.011, 0.3, 2.4),
+        p(4.0, 0.3, 1.8),
+        p(5.0, 0.22, 1.4),
+        p(6.0, 0.15, 1.1),
+        p(7.0, 0.1, 0.8),
+    ],
+    fm: None,
+    body: Body::None,
+    click: 0.16,
+    pitch_drop: 0.0,
+    tremolo: NOFX,
+    vibrato: NOFX,
+    filter: None,
+    env: [0.001, 4.5, 0.0, 2.0, 1.6],
+    gain: 0.17,
+};
+/// A sung "ooh": harmonics shaped by vowel formants (see `extras`), with a slow breath in and a gentle vibrato.
+static CHOIR: Recipe = Recipe {
+    modal: None,
+    partials: &[
+        p(1.0, 1.0, 0.0),
+        p(2.0, 0.5, 0.0),
+        p(3.0, 0.33, 0.0),
+        p(4.0, 0.25, 0.0),
+        p(5.0, 0.2, 0.0),
+        p(6.0, 0.16, 0.0),
+        p(7.0, 0.14, 0.0),
+        p(8.0, 0.12, 0.0),
+        p(9.0, 0.11, 0.0),
+        p(10.0, 0.1, 0.0),
+    ],
+    fm: None,
+    body: Body::None,
+    click: 0.0,
+    pitch_drop: -0.25,
+    tremolo: (4.3, 0.08),
+    vibrato: (5.1, 13.0),
+    filter: None,
+    env: [0.22, 1.6, 0.8, 1.1, 1.3],
+    gain: 0.16,
+};
+/// The classic synth pluck: two detuned saws through a resonant filter that snaps shut.
+static ANALOG_PLUCK: Recipe = Recipe {
+    modal: None,
+    partials: &[],
+    fm: None,
+    body: Body::SuperSaw { voices: 3, cents: 9.0 },
+    click: 0.0,
+    pitch_drop: 0.0,
+    tremolo: NOFX,
+    vibrato: NOFX,
+    filter: Some((1.1, 4.6)),
+    env: [0.002, 1.1, 0.0, 0.7, 0.35],
+    gain: 0.5,
+};
+
+/// Refinements only a few instruments need, kept out of the recipe table.
+pub struct Extras {
+    /// Vowel formants (centre Hz, bandwidth Hz, level) that shape the additive partials.
+    pub formants: &'static [(f32, f32, f32)],
+    /// Resonance of the recipe's low-pass filter.
+    pub filter_q: f32,
+}
+
+pub fn extras(kind: InstrumentKind) -> Extras {
+    match kind {
+        InstrumentKind::Choir => Extras {
+            formants: &[(420.0, 120.0, 1.0), (840.0, 140.0, 0.6), (2650.0, 240.0, 0.16)],
+            filter_q: 0.9,
+        },
+        InstrumentKind::AnalogPluck => Extras { formants: &[], filter_q: 2.4 },
+        _ => Extras { formants: &[], filter_q: 0.9 },
+    }
+}
 
 static GLOCK: Recipe = struck(BAR, 0.92, [0.001, 8.0, 0.0, 1.5, 0.6], 0.3, 0.02);
 static WIND_CHIMES: Recipe = modal_recipe(
@@ -214,7 +326,6 @@ static GONG_R: Recipe = modal_recipe(GONG, Exciter::Mallet { hardness: 0.3 }, [0
 static GAMELAN: Recipe = modal_recipe(BONANG, Exciter::Mallet { hardness: 0.6 }, [0.001, 6.0, 0.0, 2.0, 1.5], 0.34, 0.02, 0.12, NOFX, NOFX);
 static CROTALES: Recipe = struck(CROTALE, 0.95, [0.001, 12.0, 0.0, 4.0, 3.0], 0.24, 0.0);
 static COWBELL_R: Recipe = struck(COWBELL, 0.9, [0.001, 1.5, 0.0, 0.3, 0.3], 0.26, 0.08);
-static TINCAN_R: Recipe = struck(TINCAN, 0.8, [0.001, 1.5, 0.0, 0.3, 0.3], 0.15, 0.12);
 static TONGUE_DRUM: Recipe = struck(TONGUE, 0.35, [0.001, 6.0, 0.0, 2.0, 1.2], 0.45, 0.0);
 static TAPPED_BOTTLE: Recipe = struck(GLASS, 0.96, [0.001, 5.0, 0.0, 1.5, 1.0], 0.34, 0.05);
 static ICE: Recipe = modal_recipe(
@@ -227,7 +338,6 @@ static ICE: Recipe = modal_recipe(
     NOFX,
     NOFX,
 );
-static TOY_PIANO: Recipe = struck(TOY, 0.85, [0.001, 4.0, 0.0, 0.8, 0.5], 0.42, 0.1);
 static PVC: Recipe = modal_recipe(PIPE_CLOSED, Exciter::Mallet { hardness: 0.22 }, [0.001, 2.0, 0.0, 0.3, 0.3], 0.5, 0.22, 0.35, NOFX, NOFX);
 static BOOMWHACKER: Recipe = modal_recipe(PIPE_OPEN, Exciter::Mallet { hardness: 0.3 }, [0.001, 2.0, 0.0, 0.3, 0.3], 0.45, 0.12, 0.2, NOFX, NOFX);
 static BAMBOO_CHIMES: Recipe = modal_recipe(
@@ -242,16 +352,6 @@ static BAMBOO_CHIMES: Recipe = modal_recipe(
 );
 static WOODBLOCK: Recipe = struck(WOOD, 0.97, [0.001, 0.6, 0.0, 0.1, 0.1], 0.6, 0.2);
 static SLIT_DRUM: Recipe = modal_recipe(SLIT, Exciter::Mallet { hardness: 0.4 }, [0.001, 2.5, 0.0, 0.5, 0.5], 0.45, 0.05, 0.1, NOFX, NOFX);
-static GUIRO: Recipe = modal_recipe(
-    WOOD,
-    Exciter::Bounce { first_ms: 20.0, ratio: 1.0, damp: 0.975, hardness: 0.85 },
-    [0.001, 2.0, 0.0, 0.2, 1.0],
-    0.4,
-    0.05,
-    0.0,
-    NOFX,
-    NOFX,
-);
 static BALL_BEARING: Recipe = modal_recipe(
     STEEL_PLATE,
     Exciter::Bounce { first_ms: 170.0, ratio: 0.8, damp: 0.8, hardness: 1.0 },
@@ -292,13 +392,13 @@ static COIN_SPIN: Recipe = modal_recipe(
     NOFX,
     NOFX,
 );
-static BLOWN_BOTTLE: Recipe = blown(HELMHOLTZ, 0.55, 0.1, [0.12, 1.5, 0.8, 0.45, 0.9], 0.22, (4.5, 5.0));
-static OCARINA_R: Recipe = blown(OCARINA, 0.4, 0.04, [0.05, 1.2, 0.8, 0.35, 0.8], 0.2, (5.0, 7.0));
-static PAN_FLUTE: Recipe = blown(PANPIPE, 0.6, 0.15, [0.04, 1.2, 0.7, 0.4, 0.7], 0.3, (5.2, 6.0));
-static AEOLIAN_PIPE: Recipe = blown(AEOLIAN, 0.7, 0.25, [0.6, 2.0, 0.8, 1.5, 1.5], 0.2, (0.4, 10.0));
-static WINE_GLASS: Recipe = blown(WINEGLASS, 0.25, 0.015, [0.7, 2.5, 0.85, 1.6, 1.6], 0.11, (0.0, 0.0));
-static BOWED_BOWL: Recipe = blown(BOWL_RUB, 0.2, 0.0, [1.4, 4.0, 0.85, 3.0, 2.5], 0.08, (0.0, 0.0));
-static MUSICAL_SAW: Recipe = blown(SAW_BLADE, 0.3, 0.01, [0.35, 2.0, 0.85, 0.9, 1.4], 0.12, (5.5, 35.0));
+static BLOWN_BOTTLE: Recipe = blown(HELMHOLTZ, 0.55, 0.1, [0.12, 1.5, 0.8, 0.45, 0.9], 0.16, (4.5, 5.0));
+static OCARINA_R: Recipe = blown(OCARINA, 0.4, 0.04, [0.05, 1.2, 0.8, 0.35, 0.8], 0.135, (5.0, 7.0));
+static PAN_FLUTE: Recipe = blown(PANPIPE, 0.6, 0.15, [0.04, 1.2, 0.7, 0.4, 0.7], 0.2, (5.2, 6.0));
+static AEOLIAN_PIPE: Recipe = blown(AEOLIAN, 0.7, 0.25, [0.6, 2.0, 0.8, 1.5, 1.5], 0.15, (0.4, 10.0));
+static WINE_GLASS: Recipe = blown(WINEGLASS, 0.25, 0.015, [0.7, 2.5, 0.85, 1.6, 1.6], 0.075, (0.0, 0.0));
+static BOWED_BOWL: Recipe = blown(BOWL_RUB, 0.2, 0.0, [1.4, 4.0, 0.85, 3.0, 2.5], 0.055, (0.0, 0.0));
+static MUSICAL_SAW: Recipe = blown(SAW_BLADE, 0.3, 0.01, [0.35, 2.0, 0.85, 0.9, 1.4], 0.085, (5.5, 35.0));
 static WATERPHONE_R: Recipe = blown(WATERPHONE, 0.35, 0.0, [0.5, 3.0, 0.8, 2.0, 1.8], 0.08, (0.45, 45.0));
 
 static WATER_DROP: Recipe = Recipe {
@@ -325,7 +425,7 @@ static THEREMIN: Recipe = Recipe {
     vibrato: (6.0, 28.0),
     filter: None,
     env: [0.22, 1.5, 0.75, 0.9, 1.0],
-    gain: 0.3,
+    gain: 0.2,
 };
 static RULER: Recipe = Recipe {
     modal: None,
@@ -357,14 +457,15 @@ static PIZZICATO: Recipe = Recipe {
     modal: None,
     partials: &[],
     fm: None,
-    body: Body::String { brightness: 0.55, t60: 0.6 },
+    // a fingertip on a cello string: round, woody and short
+    body: Body::String { brightness: 0.38, t60: 0.9 },
     click: 0.0,
     pitch_drop: 0.0,
     tremolo: NOFX,
     vibrato: NOFX,
     filter: None,
-    env: [0.001, 1.0, 0.0, 0.3, 0.2],
-    gain: 1.0,
+    env: [0.001, 1.2, 0.0, 0.4, 0.3],
+    gain: 1.3,
 };
 static JAW_HARP: Recipe = Recipe {
     modal: None,
@@ -377,13 +478,18 @@ static JAW_HARP: Recipe = Recipe {
     vibrato: (4.5, 4.0),
     filter: Some((10.0, 3.5)),
     env: [0.002, 1.2, 0.2, 0.4, 0.5],
-    gain: 0.36,
+    gain: 0.17,
 };
 
 fn recipe_extra(kind: InstrumentKind) -> Option<&'static Recipe> {
     use InstrumentKind::*;
     Some(match kind {
         Glockenspiel => &GLOCK,
+        Tingsha => &TINGSHA,
+        FeltPiano => &FELT_PIANO,
+        Dulcimer => &DULCIMER,
+        Choir => &CHOIR,
+        AnalogPluck => &ANALOG_PLUCK,
         WindChimes => &WIND_CHIMES,
         TubularBell => &TUBULAR_BELL,
         ChurchBell => &CHURCH_BELL,
@@ -391,17 +497,14 @@ fn recipe_extra(kind: InstrumentKind) -> Option<&'static Recipe> {
         Gamelan => &GAMELAN,
         Crotales => &CROTALES,
         Cowbell => &COWBELL_R,
-        TinCan => &TINCAN_R,
         TongueDrum => &TONGUE_DRUM,
         TappedBottle => &TAPPED_BOTTLE,
         IceInGlass => &ICE,
-        ToyPiano => &TOY_PIANO,
         PvcSlap => &PVC,
         Boomwhacker => &BOOMWHACKER,
         BambooChimes => &BAMBOO_CHIMES,
         Woodblock => &WOODBLOCK,
         SlitDrum => &SLIT_DRUM,
-        Guiro => &GUIRO,
         BallBearing => &BALL_BEARING,
         MarbleBowl => &MARBLE,
         PingPong => &PING_PONG,
@@ -468,11 +571,12 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         vibrato: NOFX,
         filter: None,
         env: [0.06, 6.0, 0.0, 3.0, 0.8],
-        gain: 0.33,
+        gain: 0.26,
     };
     static KALIMBA: Recipe = Recipe {
         modal: None,
-        partials: &[p(1.0, 1.0, 0.0), p(5.93, 0.32, 0.35), p(11.7, 0.1, 0.15)],
+        // a clamped tine: warm fundamental, a touch of box resonance, and the bright overtone that gives the "plink"
+        partials: &[p(1.0, 1.0, 0.0), p(2.0, 0.07, 1.4), p(5.93, 0.4, 0.6), p(11.7, 0.12, 0.2)],
         fm: None,
         body: Body::None,
         click: 0.25,
@@ -480,12 +584,13 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         tremolo: NOFX,
         vibrato: NOFX,
         filter: None,
-        env: [0.001, 2.4, 0.0, 0.7, 0.3],
-        gain: 0.42,
+        env: [0.001, 3.0, 0.0, 0.9, 0.4],
+        gain: 0.4,
     };
     static MARIMBA: Recipe = Recipe {
         modal: None,
-        partials: &[p(1.0, 1.0, 0.0), p(3.93, 0.36, 0.45), p(9.2, 0.1, 0.18)],
+        // tuned bars: the second mode sits two octaves up, the third a major third above three octaves
+        partials: &[p(1.0, 1.0, 0.0), p(4.0, 0.42, 0.6), p(10.0, 0.12, 0.2)],
         fm: None,
         body: Body::None,
         click: 0.18,
@@ -493,8 +598,8 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         tremolo: NOFX,
         vibrato: NOFX,
         filter: None,
-        env: [0.001, 1.3, 0.0, 0.35, 0.25],
-        gain: 0.48,
+        env: [0.001, 1.6, 0.0, 0.45, 0.3],
+        gain: 0.46,
     };
     static VIBES: Recipe = Recipe {
         modal: None,
@@ -529,29 +634,25 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
     };
     static CELESTA: Recipe = Recipe {
         modal: None,
-        partials: &[p(1.0, 0.55, 0.0)],
-        fm: Some(Fm {
-            ratio: 4.0,
-            index: 1.4,
-            index_t60: 0.9,
-            amp: 0.7,
-        }),
+        // felt hammers on steel plates over wooden resonators: bell-like and soft, never harsh
+        partials: &[p(1.0, 1.0, 0.0), p(2.0, 0.14, 1.4), p(4.0, 0.36, 1.0), p(9.2, 0.12, 0.4)],
+        fm: None,
         body: Body::None,
         click: 0.05,
         pitch_drop: 0.0,
         tremolo: NOFX,
         vibrato: NOFX,
         filter: None,
-        env: [0.001, 2.2, 0.0, 0.8, 0.3],
-        gain: 0.42,
+        env: [0.001, 2.6, 0.0, 1.0, 0.4],
+        gain: 0.4,
     };
     static STEELPAN: Recipe = Recipe {
         modal: None,
         partials: &[p(1.0, 0.8, 0.0), p(2.0, 0.35, 1.2), p(3.01, 0.1, 0.6)],
         fm: Some(Fm {
-            ratio: 2.756,
-            index: 1.0,
-            index_t60: 0.5,
+            ratio: 2.0,
+            index: 1.3,
+            index_t60: 0.4,
             amp: 0.45,
         }),
         body: Body::None,
@@ -565,12 +666,8 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
     };
     static MUSICBOX: Recipe = Recipe {
         modal: None,
-        partials: &[
-            p(1.0, 1.0, 0.0),
-            p(3.0, 0.18, 0.8),
-            p(4.95, 0.24, 0.45),
-            p(7.6, 0.08, 0.25),
-        ],
+        // a steel comb: each tooth rings with the high, glassy overtones of a clamped bar
+        partials: &[p(1.0, 1.0, 0.0), p(2.0, 0.08, 1.6), p(6.27, 0.3, 0.9), p(17.55, 0.1, 0.3)],
         fm: None,
         body: Body::None,
         click: 0.12,
@@ -578,7 +675,7 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         tremolo: NOFX,
         vibrato: NOFX,
         filter: None,
-        env: [0.001, 2.6, 0.0, 0.8, 0.3],
+        env: [0.001, 3.0, 0.0, 1.0, 0.4],
         gain: 0.36,
     };
     static HANDPAN: Recipe = Recipe {
@@ -616,39 +713,41 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         vibrato: NOFX,
         filter: None,
         env: [0.03, 9.0, 0.0, 4.0, 1.0],
-        gain: 0.22,
+        gain: 0.16,
     };
     static HARP: Recipe = Recipe {
         modal: None,
         partials: &[],
         fm: None,
         body: Body::String {
-            brightness: 0.72,
-            t60: 4.0,
+            brightness: 0.62,
+            t60: 5.0,
         },
         click: 0.0,
         pitch_drop: 0.0,
         tremolo: NOFX,
         vibrato: NOFX,
         filter: None,
-        env: [0.001, 6.0, 0.0, 1.2, 0.5],
+        // harp strings are left to ring
+        env: [0.001, 7.0, 0.0, 2.6, 2.2],
         gain: 0.95,
     };
     static KOTO: Recipe = Recipe {
         modal: None,
         partials: &[],
         fm: None,
+        // plucked hard near the bridge with a pick: bright and nasal, with the bend pressed in behind the bridge
         body: Body::String {
-            brightness: 0.45,
-            t60: 1.8,
+            brightness: 0.92,
+            t60: 2.4,
         },
-        click: 0.0,
-        pitch_drop: 0.12,
+        click: 0.08,
+        pitch_drop: 0.3,
         tremolo: NOFX,
-        vibrato: (5.0, 6.0),
+        vibrato: (5.2, 11.0),
         filter: None,
-        env: [0.001, 3.0, 0.0, 0.6, 0.3],
-        gain: 1.05,
+        env: [0.001, 3.5, 0.0, 1.1, 0.9],
+        gain: 0.85,
     };
     static PAD: Recipe = Recipe {
         modal: None,
@@ -664,7 +763,7 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         vibrato: (0.3, 4.0),
         filter: Some((2.5, 1.5)),
         env: [0.9, 2.5, 0.6, 3.0, 1.2],
-        gain: 0.15,
+        gain: 0.22,
     };
     static CHIP: Recipe = Recipe {
         modal: None,
@@ -677,7 +776,7 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         vibrato: (5.5, 8.0),
         filter: Some((6.0, 2.5)),
         env: [0.004, 0.9, 0.25, 0.5, 0.25],
-        gain: 0.18,
+        gain: 0.22,
     };
     static FLUTE: Recipe = Recipe {
         modal: None,
@@ -690,7 +789,7 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
         vibrato: (4.8, 9.0),
         filter: None,
         env: [0.14, 1.2, 0.6, 1.2, 0.7],
-        gain: 0.3,
+        gain: 0.24,
     };
     static SAMPLE: Recipe = Recipe {
         modal: None,
@@ -729,7 +828,7 @@ fn recipe_base(kind: InstrumentKind) -> &'static Recipe {
 
 // ---------------------------------------------------------------- voice
 
-const MAX_PARTIALS: usize = 6;
+const MAX_PARTIALS: usize = 10;
 const MAX_MODES: usize = 12;
 const MAX_EVENTS: usize = 48;
 const MAX_SAWS: usize = 7;
@@ -802,6 +901,7 @@ pub struct Voice {
     svf: Svf,
     svf_base: f32,
     svf_env: f32,
+    svf_q: f32,
     tone: OnePole,
     click: f32,
     click_env: f32,
@@ -879,6 +979,7 @@ impl Voice {
             s_wrapped: false,
             svf_base: 1000.0,
             svf_env: 0.0,
+            svf_q: 0.9,
             tone: OnePole::default(),
             click: 0.0,
             click_env: 0.0,
@@ -924,6 +1025,8 @@ impl Voice {
         sr: f32,
     ) {
         let r = recipe(kind);
+        let extra = extras(kind);
+        self.svf_q = extra.filter_q;
         self.recipe = r;
         self.pendulum = n.pendulum;
         self.age = 0;
@@ -952,13 +1055,25 @@ impl Voice {
             } else {
                 1.0
             };
-            self.amp[k] = part.amp * tame;
+            // a sung vowel: each harmonic is as loud as the mouth's resonances make it at that pitch
+            let vowel = if extra.formants.is_empty() {
+                1.0
+            } else {
+                0.05 + extra.formants.iter().map(|(fc, bw, g)| g / (1.0 + ((f - fc) / bw).powi(2))).sum::<f32>()
+            };
+            self.amp[k] = part.amp * tame * vowel;
             self.coef[k] = if part.t60 > 0.0 {
                 t60_coef(part.t60, sr)
             } else {
                 1.0
             };
             self.n_part += 1;
+        }
+        if !extra.formants.is_empty() && self.n_part > 0 {
+            // keep a voice equally loud whichever harmonics its pitch happens to put under the formants
+            let energy: f32 = self.amp[..self.n_part].iter().map(|a| a * a).sum();
+            let k = 1.0 / energy.sqrt().max(1e-3);
+            self.amp[..self.n_part].iter_mut().for_each(|a| *a *= k);
         }
         if let Some(fm) = r.fm {
             self.fm_car = 0.0;
@@ -1128,7 +1243,7 @@ impl Voice {
             self.svf.reset();
             self.svf_base = n.freq * mult * (0.4 + 1.6 * n.brightness);
             self.svf_env = env_oct;
-            self.svf.set(self.svf_base * 2f32.powf(env_oct), 0.9, sr);
+            self.svf.set(self.svf_base * 2f32.powf(env_oct), self.svf_q, sr);
         }
         // overall tone (one-pole) from brightness
         self.tone.z = 0.0;
@@ -1383,7 +1498,7 @@ impl Voice {
             if r.filter.is_some() {
                 if self.age % 32 == 1 {
                     let env_oct = self.svf_env * e;
-                    self.svf.set(self.svf_base * 2f32.powf(env_oct), 0.9, sr);
+                    self.svf.set(self.svf_base * 2f32.powf(env_oct), self.svf_q, sr);
                 }
                 s = self.svf.lowpass(s);
             }

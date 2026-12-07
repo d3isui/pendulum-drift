@@ -131,6 +131,13 @@ struct Geo {
     amp: f32,
     n: usize,
     rate: f64,
+    /// Master clock (sync cycles) and wall-clock seconds, for presets that draw more than balls.
+    u: f64,
+    /// Gentle camera sway -1..1 and slow orbit angle for the 3D presets (both still in Calm mode).
+    sway: f32,
+    orbit: f32,
+    /// Detail 0..1 (thumbnails and kaleidoscope copies use less).
+    detail: f32,
 }
 
 impl Geo {
@@ -178,7 +185,7 @@ fn copies(p: &Params) -> usize {
     match p.visual {
         VisualPreset::Galaxy => 2,
         VisualPreset::Helix => 2,
-        VisualPreset::Mandala => p.polygon_sides as usize,
+        VisualPreset::Mandala => 2 * p.polygon_sides.max(3) as usize,
         _ => 1,
     }
 }
@@ -186,7 +193,12 @@ fn copies(p: &Params) -> usize {
 fn depth_sorted(v: VisualPreset) -> bool {
     matches!(
         v,
-        VisualPreset::PendulumRow3D | VisualPreset::Helix | VisualPreset::Globe | VisualPreset::Atom | VisualPreset::Tunnel
+        VisualPreset::PendulumRow3D
+            | VisualPreset::Helix
+            | VisualPreset::Globe
+            | VisualPreset::Atom
+            | VisualPreset::Tunnel
+            | VisualPreset::TorusKnot
     )
 }
 
@@ -205,39 +217,100 @@ fn pendulum_length(p: &Params, i: usize) -> f32 {
     0.3 + 0.7 * norm
 }
 
-fn clock_cell(g: &Geo, i: usize) -> (Pos2, f32) {
-    let n = g.n.max(1);
-    let aspect = g.rect.width() / g.rect.height().max(1.0);
-    let cols = ((n as f32 * aspect).sqrt().ceil() as usize).clamp(1, n);
-    let rows = n.div_ceil(cols);
-    let cw = g.rect.width() * 0.94 / cols as f32;
-    let ch = g.rect.height() * 0.94 / rows as f32;
-    let col = i % cols;
-    let row = i / cols;
-    let center = pos2(
-        g.rect.left() + g.rect.width() * 0.03 + cw * (col as f32 + 0.5),
-        g.rect.top() + g.rect.height() * 0.03 + ch * (row as f32 + 0.5),
-    );
-    (center, cw.min(ch) * 0.42)
+/// A small perspective camera for the 3D presets: turn about the vertical axis, tip forward, project.
+/// World y points down (like the screen). Returns the screen position and the perspective scale
+/// (larger = nearer).
+fn cam3(g: &Geo, v: [f32; 3], yaw: f32, pitch: f32, dist: f32, scale: f32) -> (Pos2, f32) {
+    let (sy, cy) = yaw.sin_cos();
+    let x = v[0] * cy - v[2] * sy;
+    let z = v[0] * sy + v[2] * cy;
+    let (sp, cp) = pitch.sin_cos();
+    let y = v[1] * cp - z * sp;
+    let z2 = v[1] * sp + z * cp;
+    let s = dist / (dist + z2).max(0.2);
+    (pos2(g.c.x + x * s * scale, g.c.y + y * s * scale), s)
 }
 
+/// Pendulum-wave machine: x = swing, y = down from the bar, z = along the bar (0 = nearest pendulum).
 fn row3d_project(g: &Geo, x: f32, y: f32, z: f32) -> (Pos2, f32) {
-    let yaw: f32 = 0.62;
-    let pitch: f32 = 0.38;
-    let row_len: f32 = 3.2;
-    let zz = (z - 0.5) * row_len;
-    let xr = x * yaw.cos() - zz * yaw.sin();
-    let zr = x * yaw.sin() + zz * yaw.cos();
-    let yc = y - 1.3;
-    let yp = yc * pitch.cos() - zr * pitch.sin();
-    let zp = yc * pitch.sin() + zr * pitch.cos();
-    let f: f32 = 4.2;
-    let s = f / (f + zp);
-    let scale = g.r * 0.55;
-    (
-        pos2(g.c.x + xr * s * scale, g.c.y + yp * s * scale),
-        ((s - 0.65) / 0.85).clamp(0.0, 1.0),
-    )
+    let row_len: f32 = 3.6;
+    let (q, s) = cam3(
+        g,
+        [x, y - 1.08, (z - 0.5) * row_len],
+        0.46 + 0.12 * g.sway,
+        0.26,
+        7.5,
+        g.r * 0.70,
+    );
+    (q, ((s - 0.78) / 0.56).clamp(0.0, 1.0))
+}
+
+/// A point on the torus: `th` around the ring, `phi` around the tube (0 = outer equator).
+fn torus_point(g: &Geo, th: f32, phi: f32) -> (Pos2, f32) {
+    let tube = 0.40 * (0.55 + 0.45 * g.amp);
+    let ring = 1.0 + tube * phi.cos();
+    let (q, s) = cam3(g, [ring * th.cos(), -tube * phi.sin(), ring * th.sin()], g.orbit, 0.66, 5.0, g.r * 0.72);
+    (q, ((s - 0.78) / 0.50).clamp(0.0, 1.0))
+}
+
+/// Twist between neighbouring pendulums in turns, wrapped to the shortest way round (-0.5..0.5).
+/// Curves drawn through the balls use it so they always take the simplest path the eye would.
+fn neighbour_twist(p: &Params, u: f64) -> f32 {
+    let d = p.spread as f64 * u;
+    ((d + 0.5) - (d + 0.5).floor() - 0.5) as f32
+}
+
+/// Double helix: fractional rung index `s`, strand 0 or 1. Returns raw position and depth.
+fn helix_point(g: &Geo, s: f32, turns: f32, strand: usize) -> (Pos2, f32) {
+    let n1 = (g.n.max(2) - 1) as f32;
+    let an = TAU * turns + strand as f32 * PI;
+    let rad = g.rect.height() * 0.30 * (0.45 + 0.55 * g.amp);
+    let xx = g.rect.left() + g.rect.width() * (0.07 + 0.86 * s / n1);
+    let depth = 0.5 + 0.5 * an.sin();
+    // a slight three-quarter view: the near side of each turn leans toward the viewer
+    (pos2(xx + an.sin() * rad * 0.34, g.c.y - an.cos() * rad * (0.92 + 0.16 * depth)), depth)
+}
+
+/// Note highway: lane -1..1, z = 0 at the strike line, larger = further in the future.
+fn highway(g: &Geo, lane: f32, z: f32) -> (Pos2, f32) {
+    let h = g.rect.height();
+    let horizon = g.rect.top() + h * 0.17;
+    let strike = g.rect.bottom() - h * 0.15;
+    let s = 1.0 / (1.0 + z.max(-0.4) * 1.55);
+    (pos2(g.c.x + lane * g.rect.width().min(h * 1.9) * 0.46 * s, horizon + (strike - horizon) * s), s)
+}
+
+/// How much master clock one unit of highway depth covers (about one swing of the slowest pendulum).
+fn highway_window(p: &Params) -> f64 {
+    0.8 / (p.trigger.spec().0 * p.swings(0)).max(1.0)
+}
+
+const HIGHWAY_FAR: f32 = 6.5;
+
+const POND_TILT: f32 = 0.5;
+
+fn pond_anchor(g: &Geo, i: usize) -> Pos2 {
+    let golden = PI * (3.0 - 5f32.sqrt());
+    let rr = g.r * 1.25 * ((i as f32 + 0.5) / g.n.max(1) as f32).sqrt();
+    let an = i as f32 * golden;
+    g.c + vec2(an.cos() * rr, an.sin() * rr * POND_TILT + g.r * 0.22)
+}
+
+/// Things further up the pond are further away, so they draw a little smaller.
+fn pond_scale(g: &Geo, at: Pos2) -> f32 {
+    (0.78 + 0.3 * (at.y - g.c.y) / g.r.max(1.0)).clamp(0.5, 1.2)
+}
+
+/// Stained glass: every pane's seed swings on an arc around its home in a sunflower layout.
+fn glass_seed(g: &Geo, i: usize, x: f32) -> Pos2 {
+    let golden = PI * (3.0 - 5f32.sqrt());
+    let rad = g.r * 0.93 * ((i as f32 + 0.5) / g.n.max(1) as f32).sqrt();
+    let an = i as f32 * golden + 0.55 * g.amp * x;
+    g.c + vec2(an.cos(), an.sin()) * rad
+}
+
+fn string_art_point(g: &Geo, angle: f32) -> Pos2 {
+    g.c + vec2(angle.cos(), angle.sin()) * g.r * 0.93
 }
 
 /// Metronome layout: each one gets its own cell so arms never cross.
@@ -247,6 +320,7 @@ fn metro_cell(p: &Params, g: &Geo, i: usize) -> (Pos2, f32, f32, f32) {
     let aspect = g.rect.width() / g.rect.height().max(1.0);
     let cols = ((n as f32 * aspect * 1.4).sqrt().ceil() as usize).clamp(1, n);
     let rows = n.div_ceil(cols);
+    let cols = n.div_ceil(rows); // balance the rows so the last one isn't a stub
     let cw = g.rect.width() * 0.96 / cols as f32;
     let ch = g.rect.height() * 0.9 / rows as f32;
     let (col, row) = (i % cols, i / cols);
@@ -262,10 +336,10 @@ fn metro_cell(p: &Params, g: &Geo, i: usize) -> (Pos2, f32, f32, f32) {
 }
 
 fn row3d_len(p: &Params, i: usize) -> f32 {
-    0.75 + 1.05 * pendulum_length(p, i)
+    0.7 + 1.0 * pendulum_length(p, i)
 }
 
-const ROW3D_FLOOR: f32 = 2.0;
+const ROW3D_FLOOR: f32 = 1.95;
 
 fn globe_project(g: &Geo, lat: f32, lon: f32) -> (Pos2, f32) {
     let (x, y, z) = (lat.cos() * lon.sin(), lat.sin(), lat.cos() * lon.cos());
@@ -352,18 +426,11 @@ fn pos_at(p: &Params, g: &Geo, i: usize, c: usize, ph: f64, q: f64) -> (Pos2, f3
             let s = fracf(q);
             (pos2(g.col_x(i), floor - hh * 4.0 * s * (1.0 - s)), 1.0)
         }
-        VisualPreset::NoteRain => {
-            let top = rect.top() + h * 0.04;
-            let line = rect.bottom() - h * 0.12;
-            let s = fracf(q);
-            (pos2(g.col_x(i), top + (line - top) * s * s), 1.0)
-        }
         VisualPreset::Ripples => {
-            let golden = PI * (3.0 - 5f32.sqrt());
-            let rr = g.r * 0.92 * ((i as f32 + 0.5) / g.n.max(1) as f32).sqrt();
-            let an = i as f32 * golden;
-            let anchor = g.c + vec2(an.cos(), an.sin()) * rr;
-            (anchor + vec2(a.cos(), a.sin()) * g.r * 0.02 * amp, 1.0)
+            // a pond seen from the bank: each pendulum is a drop hopping above its own spot
+            let anchor = pond_anchor(g, i);
+            let sq = fracf(q);
+            (anchor - vec2(0.0, g.r * 0.5 * amp * 4.0 * sq * (1.0 - sq) * pond_scale(g, anchor)), 1.0)
         }
         VisualPreset::Flower => {
             let an = TAU * i as f32 / g.n.max(1) as f32 - PI * 0.5;
@@ -379,23 +446,8 @@ fn pos_at(p: &Params, g: &Geo, i: usize, c: usize, ph: f64, q: f64) -> (Pos2, f3
             (g.c + vec2(x, -y) * rr, 1.0)
         }
         VisualPreset::Helix => {
-            let an = a + c as f32 * PI;
-            let xx = rect.left() + w * (0.06 + 0.88 * t);
-            (pos2(xx, g.c.y - an.cos() * h * 0.32 * amp), 0.5 + 0.5 * an.sin())
-        }
-        VisualPreset::PolygonPaths => {
-            let sides = p.polygon_sides as i64;
-            let rr = g.r * (0.14 + 0.84 * t);
-            let k = q.floor() as i64;
-            let f = fracf(q);
-            let twist = i as f32 * 0.04;
-            let v = |j: i64| {
-                let an = TAU * (j.rem_euclid(sides)) as f32 / sides as f32 - PI * 0.5 + twist;
-                g.c + vec2(an.cos(), an.sin()) * rr
-            };
-            let a0 = v(k);
-            let a1 = v(k + 1);
-            (a0 + (a1 - a0) * f, 1.0)
+            let turns = fracf(ph);
+            helix_point(g, i as f32, turns, c)
         }
         VisualPreset::Metronomes => {
             let (pivot, len, thmax, wf) = metro_cell(p, g, i);
@@ -407,17 +459,14 @@ fn pos_at(p: &Params, g: &Geo, i: usize, c: usize, ph: f64, q: f64) -> (Pos2, f3
             (pos2(xx, g.c.y - x * amp * h * 0.36), 1.0)
         }
         VisualPreset::Mandala => {
+            // every sector holds a mirrored pair of arms, so the figure is truly symmetric
             let sides = p.polygon_sides.max(3) as f32;
-            let rr = g.r * (0.12 + 0.86 * t);
+            let rr = g.r * (0.10 + 0.88 * t);
             let wedge = PI / sides;
             let al = wedge * (0.5 + 0.5 * x * amp);
-            let base = TAU * c as f32 / sides - PI * 0.5;
-            let an = if c % 2 == 0 { base + al } else { base + wedge * 2.0 - al };
+            let base = TAU * (c / 2) as f32 / sides - PI * 0.5;
+            let an = if c % 2 == 0 { base + al } else { base - al };
             (g.c + vec2(an.cos(), an.sin()) * rr, 1.0)
-        }
-        VisualPreset::Clockwork => {
-            let (center, rad) = clock_cell(g, i);
-            (center + vec2(a.cos(), -a.sin()) * rad * 0.78, 1.0)
         }
         VisualPreset::Spirograph => {
             let rr = g.r * (0.25 + 0.7 * t);
@@ -485,6 +534,20 @@ fn pos_at(p: &Params, g: &Geo, i: usize, c: usize, ph: f64, q: f64) -> (Pos2, f3
         VisualPreset::AuroraCurtains => {
             let base = rect.top() + h * 0.66;
             (pos2(g.col_x(i), base - x * amp * h * 0.17), 1.0)
+        }
+        VisualPreset::TorusKnot => torus_point(g, TAU * i as f32 / g.n.max(1) as f32, TAU * fracf(ph)),
+        VisualPreset::Cymatics => {
+            let an = TAU * i as f32 / g.n.max(1) as f32 - PI * 0.5;
+            (g.c + vec2(an.cos(), an.sin()) * g.r * (0.95 + 0.04 * x * amp), 1.0)
+        }
+        VisualPreset::StainedGlass => (glass_seed(g, i, x), 1.0),
+        VisualPreset::NoteHighway => {
+            let lane = (i as f32 + 0.5) / g.n.max(1) as f32 * 2.0 - 1.0;
+            (highway(g, lane, 0.0).0, 1.0)
+        }
+        VisualPreset::StringArt => {
+            let home = TAU * i as f32 / g.n.max(1) as f32 - PI * 0.5;
+            (string_art_point(g, home + TAU * fracf(ph)), 1.0)
         }
     };
     (g.xf(res.0), res.1)
@@ -1021,9 +1084,22 @@ fn draw_guides(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, states: &[PState
         VisualPreset::BouncingBalls => {
             let floor = rect.bottom() - h * 0.1;
             b.line(g.xf(pos2(rect.left(), floor)), g.xf(pos2(rect.right(), floor)), 2.0, alpha(guide, 0.5));
+            b.quad_cols(
+                [g.xf(pos2(rect.left(), floor)), g.xf(pos2(rect.right(), floor)), g.xf(pos2(rect.right(), floor + h * 0.12)), g.xf(pos2(rect.left(), floor + h * 0.12))],
+                [add(guide, 0.10), add(guide, 0.10), Color32::TRANSPARENT, Color32::TRANSPARENT],
+            );
             for i in 0..n {
                 let x = g.col_x(i);
                 let fl = states[i].flash;
+                // the ball's reflection and its contact shadow sharpen as it nears the floor
+                let (bp, _) = pos_at(p, g, i, 0, states[i].p, states[i].q);
+                let fp = g.xf(pos2(x, floor));
+                let lift = ((fp - bp).length() / (h * 0.78 * g.zoom).max(1.0)).clamp(0.0, 1.0);
+                if !muted(i) {
+                    let refl = fp + (fp - bp) * 0.28;
+                    b.glow(refl, base_r * (2.0 + 2.5 * lift), cols[i], 0.22 * (1.0 - lift));
+                    b.line2(g.xf(pos2(x - base_r * (1.2 + 2.0 * lift), floor + 1.0)), g.xf(pos2(x + base_r * (1.2 + 2.0 * lift), floor + 1.0)), 2.5, 2.5, add(cols[i], 0.35 * (1.0 - lift).powi(2)), add(cols[i], 0.35 * (1.0 - lift).powi(2)));
+                }
                 if fl > 0.02 {
                     let w = base_r * (2.0 + 5.0 * fl);
                     b.line2(g.xf(pos2(x - w, floor)), g.xf(pos2(x, floor)), 0.5, 4.0, Color32::TRANSPARENT, add(cols[i], fl));
@@ -1031,61 +1107,54 @@ fn draw_guides(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, states: &[PState
                 }
             }
         }
-        VisualPreset::NoteRain => {
-            let line = rect.bottom() - h * 0.12;
-            b.line(g.xf(pos2(rect.left(), line)), g.xf(pos2(rect.right(), line)), 1.5, alpha(guide, 0.45));
-            for i in 0..n {
-                let x = g.col_x(i);
-                let st = &states[i];
-                // streak behind the drop
-                let (dp, _) = pos_at(p, g, i, 0, st.p, st.q);
-                let s = fracf(st.q);
-                let streak = base_r * (1.0 + 14.0 * s * s);
-                b.line2(dp - vec2(0.0, streak) * g.zoom, dp, 0.3, base_r * 0.9, Color32::TRANSPARENT, add(cols[i], 0.5));
-                if st.vel > 0.0 && st.since < 1.8 {
-                    let k = st.since / 1.8;
-                    let rx = base_r * (1.0 + 12.0 * k);
-                    let a = (1.0 - k).powi(2) * st.vel * 0.8;
-                    let pts: Vec<Pos2> = (0..40)
-                        .map(|s| {
-                            let ang = TAU * s as f32 / 40.0;
-                            g.xf(pos2(x + ang.cos() * rx, line + ang.sin() * rx * 0.22))
-                        })
-                        .collect();
-                    b.polyline(&pts, 1.5, add(cols[i], a), true);
-                }
-            }
-        }
         VisualPreset::Ripples => {
-            for i in 0..n {
+            let life = 5.0f32;
+            let ellipse = |b: &mut Batch, c: Pos2, rr: f32, w: f32, col: Color32| {
+                let pts: Vec<Pos2> = (0..44)
+                    .map(|k| {
+                        let a = TAU * k as f32 / 44.0;
+                        g.xf(c + vec2(a.cos() * rr, a.sin() * rr * POND_TILT))
+                    })
+                    .collect();
+                b.polyline(&pts, w, col, true);
+            };
+            // far drops first
+            let mut order: Vec<usize> = (0..n).collect();
+            order.sort_by(|a, b| pond_anchor(g, *a).y.partial_cmp(&pond_anchor(g, *b).y).unwrap());
+            for i in order {
                 let st = &states[i];
-                let (anchor, _) = pos_at(p, g, i, 0, st.p, st.q);
+                let anchor = pond_anchor(g, i);
+                let sc = pond_scale(g, anchor);
                 let dqdt = (p.swings(i) * p.trigger.spec().0 * f.rate).max(1e-9);
-                for j in 0..5 {
+                let pos01 = f.note_pos.get(i).copied().unwrap_or(0.5);
+                for j in 0..6 {
                     let since = st.since + j as f32 / dqdt as f32;
-                    let life = 3.2;
                     if since > life {
                         break;
                     }
                     let k = st.q.floor() as i64 - j as i64;
-                    let pos01 = f.note_pos.get(i).copied().unwrap_or(0.5);
-                    let vel = hit_velocity(p, i, k, pos01).unwrap_or(0.0);
-                    if vel <= 0.0 {
-                        continue;
-                    }
-                    for (w, lag) in [(1.0f32, 0.0f32), (0.6, 0.16), (0.35, 0.32)] {
-                        let s2 = since - lag * life * 0.5;
+                    let Some(vel) = hit_velocity(p, i, k, pos01) else { continue };
+                    for (w, lag) in [(1.0f32, 0.0f32), (0.62, 0.3), (0.38, 0.6), (0.2, 0.9)] {
+                        let s2 = since - lag;
                         if s2 <= 0.0 {
                             continue;
                         }
                         let kk = s2 / life;
-                        let rr = base_r + g.r * 0.34 * kk.sqrt() * g.zoom;
-                        let a = (1.0 - kk).max(0.0).powf(1.6) * vel * 0.75 * w;
-                        b.ring(anchor, rr, 1.0 + 2.2 * (1.0 - kk) * w, add(mix(cols[i], Color32::WHITE, 0.2 * w), a));
+                        let rr = (base_r + g.r * 0.62 * kk.powf(0.7)) * sc;
+                        let a = (1.0 - kk).max(0.0).powf(1.8) * vel * 0.8 * w;
+                        ellipse(b, anchor, rr, (1.0 + 2.6 * (1.0 - kk) * w) * g.zoom, add(mix(cols[i], Color32::WHITE, 0.25 * w), a));
                     }
-                    if since < 0.5 {
-                        b.glow(anchor, base_r * 4.0, cols[i], (0.5 - since) * vel);
+                    if since < 0.6 {
+                        b.glow(g.xf(anchor), base_r * 5.0 * sc, cols[i], (0.6 - since) * vel);
                     }
+                }
+                // the drop's reflection: closer and brighter as it falls
+                let (drop, _) = pos_at(p, g, i, 0, st.p, st.q);
+                let lift = (g.xf(anchor).y - drop.y).max(0.0);
+                let near = (1.0 - lift / (g.r * 0.5 * g.zoom).max(1.0)).clamp(0.0, 1.0);
+                if !muted(i) {
+                    b.glow(g.xf(anchor), base_r * (1.5 + 2.0 * near) * sc, cols[i], 0.10 + 0.25 * near);
+                    b.line2(g.xf(anchor), drop, 0.4, 1.0, Color32::TRANSPARENT, add(cols[i], 0.12));
                 }
             }
         }
@@ -1145,38 +1214,67 @@ fn draw_guides(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, states: &[PState
                         [add(cols[i], 0.02), add(cols[i], 0.15 + 0.4 * fl), add(cols[i], 0.35 + 0.5 * fl), add(cols[i], 0.15 + 0.4 * fl)],
                     );
                 }
-                b.glow(center, g.r * 0.4 * g.zoom, pal.at(0.1), 0.35 + 0.4 * f.sync);
+                // the sun itself: corona, limb and a hot core that swells toward unison
+                let sr = g.r * 0.19 * g.zoom * (1.0 + 0.12 * f.sync);
+                b.glow(center, sr * 3.2, pal.at(0.1), 0.45 + 0.4 * f.sync);
+                for k in 0..nn * 2 {
+                    let a = PI * k as f32 / nn as f32 + f.time as f32 * 0.04;
+                    let len = sr * (1.25 + 0.35 * h01(k, 61) + 0.25 * ((f.time as f32) * (0.7 + h01(k, 62)) + k as f32).sin());
+                    let d = vec2(a.cos(), a.sin());
+                    b.line2(center + d * sr * 0.9, center + d * len, 3.0 * g.zoom, 0.4, add(pal.at(0.15), 0.35), Color32::TRANSPARENT);
+                }
+                b.gradient_disc(center, sr, alpha(mix(pal.at(0.0), Color32::WHITE, 0.75), 1.0), alpha(pal.at(0.2), 0.96));
+                b.ring(center, sr, 2.0 * g.zoom, add(pal.at(0.05), 0.6));
             }
         }
         VisualPreset::Lissajous => {
             b.glow(g.xf(g.c), g.r * 0.2, pal.at(0.5), 0.15 * f.sync);
         }
         VisualPreset::Helix => {
-            for i in 0..n {
-                let (a, da) = pos_at(p, g, i, 0, states[i].p, states[i].q);
-                let (bb, db) = pos_at(p, g, i, 1, states[i].p, states[i].q);
-                let fl = states[i].flash;
-                b.line2(a, bb, 1.0 + da * 2.0, 1.0 + db * 2.0, alpha(cols[i], 0.1 + 0.3 * da + 0.4 * fl), alpha(cols[i], 0.1 + 0.3 * db + 0.4 * fl));
-            }
-        }
-        VisualPreset::PolygonPaths => {
-            let sides = p.polygon_sides as usize;
-            for i in 0..n {
-                let rr = g.r * (0.14 + 0.84 * g.t(i));
-                let twist = i as f32 * 0.04;
-                let verts: Vec<Pos2> = (0..sides)
-                    .map(|j| {
-                        let a = TAU * j as f32 / sides as f32 - PI * 0.5 + twist;
-                        g.xf(g.c + vec2(a.cos(), a.sin()) * rr)
-                    })
-                    .collect();
-                if gs {
-                    b.polyline(&verts, 1.0, alpha(cols[i], 0.12), true);
+            // two backbones wound around a common axis; each pendulum is one rung of the ladder.
+            // In unison the ladder lies flat; as the pendulums drift it twists tighter and tighter.
+            let turns0 = fracf(states.first().map(|s| s.p).unwrap_or(0.0));
+            let twist = neighbour_twist(p, g.u);
+            let sub = 8;
+            let m = (n.max(2) - 1) * sub;
+            let flash_at = |s: f32| -> f32 {
+                let i0 = (s as usize).min(n - 1);
+                let i1 = (i0 + 1).min(n - 1);
+                let fr = s - i0 as f32;
+                states[i0].flash * (1.0 - fr) + states[i1].flash * fr
+            };
+            // far halves first, then rungs, then the near halves
+            for pass in 0..2 {
+                for strand in 0..2 {
+                    let mut pts = Vec::with_capacity(m + 1);
+                    let mut ws = Vec::with_capacity(m + 1);
+                    let mut cs = Vec::with_capacity(m + 1);
+                    for k in 0..=m {
+                        let s = k as f32 / sub as f32;
+                        let (q, d) = helix_point(g, s, turns0 + twist * s, strand);
+                        let near = d >= 0.5;
+                        let show = if pass == 0 { !near } else { near };
+                        let col = mix(pal.at(s / (n.max(2) - 1) as f32), Color32::WHITE, 0.12 * d);
+                        let fl = flash_at(s);
+                        pts.push(g.xf(q));
+                        ws.push((1.2 + 3.4 * d) * g.zoom);
+                        cs.push(if show { alpha(col, 0.25 + 0.6 * d + 0.3 * fl) } else { Color32::TRANSPARENT });
+                    }
+                    b.strip(&pts, &ws, &cs, false);
+                    if pass == 1 {
+                        let glow: Vec<Color32> = cs.iter().map(|c| add(*c, 0.10)).collect();
+                        let wide: Vec<f32> = ws.iter().map(|w| w * 3.5).collect();
+                        b.strip(&pts, &wide, &glow, false);
+                    }
                 }
-                let st = &states[i];
-                if st.flash > 0.02 {
-                    let vk = (st.q.floor() as i64).rem_euclid(sides as i64) as usize;
-                    b.glow(verts[vk], base_r * (3.0 + 5.0 * st.flash), cols[i], 0.6 * st.flash);
+                if pass == 0 {
+                    for i in 0..n {
+                        let (a, da) = pos_at(p, g, i, 0, states[i].p, states[i].q);
+                        let (bb, db) = pos_at(p, g, i, 1, states[i].p, states[i].q);
+                        let fl = states[i].flash;
+                        let k = if muted(i) { 0.3 } else { 1.0 };
+                        b.line2(a, bb, 1.0 + da * 2.0, 1.0 + db * 2.0, alpha(cols[i], (0.12 + 0.3 * da + 0.5 * fl) * k), alpha(cols[i], (0.12 + 0.3 * db + 0.5 * fl) * k));
+                    }
                 }
             }
         }
@@ -1239,33 +1337,37 @@ fn draw_guides(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, states: &[PState
             }
         }
         VisualPreset::Mandala => {
+            let sides = p.polygon_sides.max(3) as usize;
             if gs {
-                let sides = p.polygon_sides.max(3) as usize;
                 for c in 0..sides * 2 {
                     let a = PI * c as f32 / sides as f32 - PI * 0.5;
                     let end = g.c + vec2(a.cos(), a.sin()) * g.r;
-                    b.line2(g.xf(g.c), g.xf(end), 0.5, 1.2, alpha(guide, 0.02), alpha(guide, 0.2));
+                    b.line2(g.xf(g.c), g.xf(end), 0.5, 1.2, alpha(guide, 0.02), alpha(guide, if c % 2 == 0 { 0.22 } else { 0.10 }));
+                }
+                for k in 1..=3 {
+                    b.ring(g.xf(g.c), g.r * (0.10 + 0.88 * k as f32 / 3.0) * g.zoom, 1.0, alpha(guide, 0.07));
+                }
+            }
+            // lace: a thread through every arm, and a veil between each mirrored pair
+            if n >= 2 {
+                let arm = |c: usize| -> Vec<Pos2> {
+                    let pts: Vec<Pos2> = (0..n).map(|i| pos_at(p, g, i, c, states[i].p, states[i].q).0).collect();
+                    if n >= 3 { catmull(&pts, false, 5) } else { pts }
+                };
+                for k in 0..sides {
+                    let (l, r) = (arm(2 * k), arm(2 * k + 1));
+                    let m = l.len();
+                    for j in 0..m - 1 {
+                        let (t0, t1) = (j as f32 / (m - 1) as f32, (j + 1) as f32 / (m - 1) as f32);
+                        b.quad_cols([l[j], l[j + 1], r[j + 1], r[j]], [add(pal.at(t0), 0.07), add(pal.at(t1), 0.07), add(pal.at(t1), 0.07), add(pal.at(t0), 0.07)]);
+                    }
+                    for curve in [&l, &r] {
+                        let cs: Vec<Color32> = (0..m).map(|j| alpha(mix(pal.at(j as f32 / (m - 1) as f32), Color32::WHITE, 0.2), 0.55)).collect();
+                        b.strip(curve, &vec![1.3 * g.zoom; m], &cs, false);
+                    }
                 }
             }
             b.glow(g.xf(g.c), g.r * 0.3 * g.zoom, pal.at(0.3), 0.2 + 0.4 * f.sync);
-        }
-        VisualPreset::Clockwork => {
-            let (per, off) = p.trigger.spec();
-            for i in 0..n {
-                let (center, rad) = clock_cell(g, i);
-                let st = &states[i];
-                let cc = g.xf(center);
-                b.gradient_disc(cc, rad * g.zoom, alpha(cols[i], 0.04), alpha(cols[i], 0.10 + 0.25 * st.flash));
-                b.ring(cc, rad * g.zoom, 1.0 + st.flash * 2.0, alpha(cols[i], 0.2 + 0.5 * st.flash));
-                for k in 0..per as usize {
-                    let a = (std::f64::consts::TAU * (off + k as f64 / per)) as f32;
-                    let d = vec2(a.cos(), -a.sin());
-                    b.line(g.xf(center + d * rad * 0.84), g.xf(center + d * rad), 2.5, alpha(guide, 0.4 + 0.6 * st.flash));
-                }
-                let (tip, _) = pos_at(p, g, i, 0, st.p, st.q);
-                b.line2(cc, tip, 3.0, 1.2, alpha(cols[i], 0.75), alpha(cols[i], 0.5));
-                b.disc(cc, 2.5, alpha(guide, 0.8));
-            }
         }
         VisualPreset::Spirograph => {
             b.glow(g.xf(g.c), g.r * 0.25 * g.zoom, pal.at(0.5), 0.15 + 0.3 * f.sync);
@@ -1407,12 +1509,28 @@ fn draw_guides(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, states: &[PState
                 if !muted(i) {
                     let (q, _) = pos_at(p, g, i, 0, st.p, st.q);
                     let tw = 0.6 + 0.4 * ((f.time as f32) * (1.3 + h01(i, 5)) + h01(i, 6) * 30.0).sin();
-                    b.glow(q, base_r * (4.0 + 12.0 * st.flash), cols[i], 0.10 * tw + 0.4 * st.flash);
+                    b.glow(q, base_r * (7.0 + 14.0 * st.flash), cols[i], 0.22 * tw + 0.45 * st.flash);
+                    b.glow(q, base_r * 2.2, Color32::WHITE, 0.10 * tw + 0.3 * st.flash);
                 }
             }
             // a low mist glowing with the music near the ground
-            let mist = 0.05 + 0.08 * f.sync;
-            b.rect_v(Rect::from_min_max(pos2(f.bg_rect.left(), rect.bottom() - h * 0.25), f.bg_rect.right_bottom()), Color32::TRANSPARENT, add(pal.at(0.3), mist));
+            let mist = 0.06 + 0.10 * f.sync;
+            b.rect_v(Rect::from_min_max(pos2(f.bg_rect.left(), rect.bottom() - h * 0.3), f.bg_rect.right_bottom()), Color32::TRANSPARENT, add(pal.at(0.3), mist));
+            // the meadow: tall grass swaying in front of the mist
+            let blades = (150.0 * g.detail.clamp(0.2, 1.0)) as usize;
+            let ground = f.bg_rect.bottom() + 2.0;
+            let dark = mix(pal.bg_bottom, Color32::BLACK, 0.72);
+            let tnow = f.time as f32;
+            for k in 0..blades {
+                let x = f.bg_rect.left() + f.bg_rect.width() * ((k as f32 + h01(k, 71)) / blades as f32);
+                let hgt = h * (0.035 + 0.15 * h01(k, 72).powi(2));
+                let lean = (h01(k, 73) - 0.5) * hgt * 0.5 + (tnow * (0.5 + 0.4 * h01(k, 74)) + k as f32 * 0.7).sin() * hgt * 0.10;
+                let wb = 2.0 + 3.5 * h01(k, 75);
+                let mid = pos2(x + lean * 0.35, ground - hgt * 0.6);
+                let tip = pos2(x + lean, ground - hgt);
+                b.quad_cols([pos2(x - wb, ground), pos2(x + wb, ground), pos2(mid.x + wb * 0.45, mid.y), pos2(mid.x - wb * 0.45, mid.y)], [dark; 4]);
+                b.quad_cols([pos2(mid.x - wb * 0.45, mid.y), pos2(mid.x + wb * 0.45, mid.y), tip, tip], [dark; 4]);
+            }
         }
         VisualPreset::Harmonograph => {
             // the paper: faint concentric guides and a warm center
@@ -1450,12 +1568,15 @@ fn draw_guides(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, states: &[PState
                     line.push(pos2(x, y0 - peak * bump - noise - ring));
                 }
                 let bg = mix(pal.bg_top, pal.bg_bottom, g.t(i));
-                let fill = alpha(bg, 0.96);
+                let body = alpha(mix(bg, cols[i], 0.05 + 0.10 * fl), 0.97);
+                let foot = peak * 0.16;
                 for k in 0..samples {
                     let (a0, a1) = (line[k], line[k + 1]);
+                    let (m0, m1) = (pos2(a0.x, a0.y.max(y0 - foot)), pos2(a1.x, a1.y.max(y0 - foot)));
+                    b.quad_cols([g.xf(a0), g.xf(a1), g.xf(m1), g.xf(m0)], [body, body, body, body]);
                     b.quad_cols(
-                        [g.xf(a0), g.xf(a1), g.xf(pos2(a1.x, y0 + 0.5)), g.xf(pos2(a0.x, y0 + 0.5))],
-                        [fill, fill, fill, fill],
+                        [g.xf(m0), g.xf(m1), g.xf(pos2(a1.x, m1.y + foot)), g.xf(pos2(a0.x, m0.y + foot))],
+                        [body, body, Color32::TRANSPARENT, Color32::TRANSPARENT],
                     );
                 }
                 let pts: Vec<Pos2> = line.iter().map(|q| g.xf(*q)).collect();
@@ -1521,6 +1642,363 @@ fn draw_guides(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, states: &[PState
                 b.strip(&curve, &vec![1.6; m], &cs, false);
                 b.line(pos2(f.bg_rect.left(), horizon), pos2(f.bg_rect.right(), horizon), 1.0, alpha(guide, 0.18));
             }
+        }
+        VisualPreset::TorusKnot => {
+            // Each pendulum circles the tube at its own station around the ring. In unison they form a
+            // flat hoop; as they drift the hoop winds into a knot that tightens turn by turn.
+            let tp = |th: f32, phi: f32| {
+                let (q, d) = torus_point(g, th, phi);
+                (g.xf(q), d)
+            };
+            let seg = 96;
+            if gs {
+                // the glass torus: hoops around the ring, and the two equators where notes sound
+                for (phi, a) in (0..12).map(|k| (TAU * k as f32 / 12.0, if k == 0 { 0.34f32 } else if k == 6 { 0.26 } else { 0.07 })) {
+                    let mut pts = Vec::with_capacity(seg);
+                    let mut cs = Vec::with_capacity(seg);
+                    for k in 0..seg {
+                        let (q, d) = tp(TAU * k as f32 / seg as f32, phi);
+                        pts.push(q);
+                        cs.push(alpha(guide, a * (0.25 + 0.75 * d)));
+                    }
+                    b.strip(&pts, &vec![1.0; seg], &cs, true);
+                }
+            }
+            for i in 0..n {
+                let th = TAU * i as f32 / n as f32;
+                let fl = states[i].flash;
+                let k = if muted(i) { 0.3 } else { 1.0 };
+                let mut pts = Vec::with_capacity(28);
+                let mut cs = Vec::with_capacity(28);
+                for j in 0..28 {
+                    let (q, d) = tp(th, TAU * j as f32 / 28.0);
+                    pts.push(q);
+                    cs.push(alpha(cols[i], (0.05 + 0.16 * d + 0.55 * fl) * k));
+                }
+                b.strip(&pts, &vec![1.0 + 1.5 * fl; 28], &cs, true);
+            }
+            let turns0 = fracf(states[0].p);
+            let twist = neighbour_twist(p, g.u);
+            let sub = 10;
+            let m = n * sub;
+            for strand in (0..2).rev() {
+                let mut pts = Vec::with_capacity(m + 1);
+                let mut ws = Vec::with_capacity(m + 1);
+                let mut cs = Vec::with_capacity(m + 1);
+                for k in 0..=m {
+                    let sx = k as f32 / sub as f32;
+                    let (q, d) = tp(TAU * sx / n as f32, TAU * (turns0 + twist * sx) + strand as f32 * PI);
+                    // the ring closes on itself, so the last gap fades out instead of jumping
+                    let seam = if sx > (n - 1) as f32 { 1.0 - (sx - (n - 1) as f32) } else { 1.0 };
+                    let col = mix(pal.at(sx / n as f32), Color32::WHITE, 0.18 * d);
+                    let a = if strand == 0 { 0.30 + 0.65 * d } else { 0.05 + 0.15 * d };
+                    pts.push(q);
+                    ws.push((1.0 + 3.4 * d) * g.zoom * if strand == 0 { 1.0 } else { 0.6 });
+                    cs.push(alpha(col, a * seam));
+                }
+                b.strip(&pts, &ws, &cs, false);
+                if strand == 0 {
+                    let glow: Vec<Color32> = cs.iter().map(|c| add(*c, 0.12)).collect();
+                    let wide: Vec<f32> = ws.iter().map(|w| w * 4.0).collect();
+                    b.strip(&pts, &wide, &glow, false);
+                }
+            }
+            b.glow(g.xf(g.c), g.r * 0.5 * g.zoom, pal.at(0.4), 0.08 + 0.3 * f.sync);
+        }
+        VisualPreset::Cymatics => {
+            // Every pendulum is a wave source on the rim, pulsing at its own rate. Their waves add up:
+            // in unison the pool rings like a bell; as they drift the pattern spirals and shatters.
+            let kal = p.kaleidoscope.max(1) as f32;
+            let res = ((84.0 * g.detail.sqrt()) / kal.sqrt() * (24.0 / n.max(16) as f32).sqrt().min(1.0)).clamp(14.0, 90.0) as usize;
+            let rad = g.r * 1.04;
+            let lambda = g.r * 0.30;
+            let kw = TAU / lambda;
+            let src: Vec<(Vec2, f32, f32)> = (0..n)
+                .filter(|i| !muted(*i))
+                .map(|i| {
+                    let an = TAU * i as f32 / n as f32 - PI * 0.5;
+                    let x = (states[i].p * std::f64::consts::TAU).cos() as f32;
+                    let pos = vec2(an.cos(), an.sin()) * g.r * (0.95 + 0.04 * x * g.amp);
+                    (pos, TAU * fracf(states[i].p), 0.55 + 1.4 * states[i].flash)
+                })
+                .collect();
+            let norm = src.iter().map(|s| s.2).sum::<f32>().max(1e-3) * 0.30;
+            let stride = res + 1;
+            // field value, position and edge mask at every grid vertex
+            let mut verts: Vec<(Pos2, f32, f32)> = Vec::with_capacity(stride * stride);
+            for gy in 0..=res {
+                for gx in 0..=res {
+                    let v = vec2(-rad + 2.0 * rad * gx as f32 / res as f32, -rad + 2.0 * rad * gy as f32 / res as f32);
+                    let rr = v.length() / rad;
+                    if rr > 1.03 {
+                        verts.push((g.xf(g.c + v), 0.0, 0.0));
+                        continue;
+                    }
+                    let mut acc = 0.0;
+                    for (sp, ph, a) in &src {
+                        let d = (v - *sp).length();
+                        acc += a * (kw * d - ph).cos() / (1.0 + d / lambda * 0.30).sqrt();
+                    }
+                    let edge = 1.0 - ((rr - 0.82) / 0.18).clamp(0.0, 1.0);
+                    verts.push((g.xf(g.c + v), (acc / norm).clamp(-1.0, 1.0), edge * edge * (3.0 - 2.0 * edge)));
+                }
+            }
+            let shade = |x: f32, mask: f32| -> Color32 {
+                if x >= 0.0 {
+                    add(mix(pal.at(0.35 + 0.65 * x), Color32::WHITE, 0.25 * x * x), (0.02 + 0.42 * x.powf(1.3)) * mask)
+                } else {
+                    add(pal.at(0.0), 0.16 * (-x).powf(1.3) * mask)
+                }
+            };
+            let line_col = mix(pal.at(0.55), Color32::WHITE, 0.7);
+            let cross = |a: (Pos2, f32, f32), c: (Pos2, f32, f32)| -> Option<(Pos2, f32)> {
+                if (a.1 < 0.0) == (c.1 < 0.0) {
+                    return None;
+                }
+                let t = a.1 / (a.1 - c.1);
+                Some((a.0 + (c.0 - a.0) * t, a.2 + (c.2 - a.2) * t))
+            };
+            for gy in 0..res {
+                for gx in 0..res {
+                    let (a, bq, c, d) = (
+                        verts[gy * stride + gx],
+                        verts[gy * stride + gx + 1],
+                        verts[(gy + 1) * stride + gx + 1],
+                        verts[(gy + 1) * stride + gx],
+                    );
+                    if a.2 + bq.2 + c.2 + d.2 <= 0.0 {
+                        continue;
+                    }
+                    b.quad_cols([a.0, bq.0, c.0, d.0], [shade(a.1, a.2), shade(bq.1, bq.2), shade(c.1, c.2), shade(d.1, d.2)]);
+                    // where the surface stands still the sand gathers: trace those still lines exactly
+                    let xs: Vec<(Pos2, f32)> = [cross(a, bq), cross(bq, c), cross(c, d), cross(d, a)].into_iter().flatten().collect();
+                    if xs.len() >= 2 {
+                        let m = (xs[0].1 + xs[1].1) * 0.5;
+                        b.line(xs[0].0, xs[1].0, 1.3 * g.zoom, add(line_col, 0.75 * m));
+                        b.line(xs[0].0, xs[1].0, 5.0 * g.zoom, add(pal.at(0.6), 0.10 * m));
+                        if xs.len() == 4 {
+                            b.line(xs[2].0, xs[3].0, 1.3 * g.zoom, add(line_col, 0.75 * m));
+                        }
+                    }
+                }
+            }
+            if gs {
+                b.ring(g.xf(g.c), g.r * 0.95 * g.zoom, 1.0, alpha(guide, 0.25));
+            }
+        }
+        VisualPreset::StainedGlass => {
+            // A window of living glass: each pane belongs to one pendulum and is shaped by its
+            // neighbours. In unison the whole window turns as one; as they drift the panes shear and morph.
+            let seeds: Vec<Pos2> = (0..n)
+                .map(|i| glass_seed(g, i, (states[i].p * std::f64::consts::TAU).cos() as f32))
+                .collect();
+            let rim = g.r * 1.0;
+            let lead = mix(pal.bg_top, Color32::BLACK, 0.6);
+            let mut poly: Vec<Pos2> = Vec::with_capacity(48);
+            let mut tmp: Vec<Pos2> = Vec::with_capacity(48);
+            for i in 0..n {
+                poly.clear();
+                for k in 0..36 {
+                    let a = TAU * k as f32 / 36.0;
+                    poly.push(g.c + vec2(a.cos(), a.sin()) * rim);
+                }
+                let si = seeds[i];
+                for (j, sj) in seeds.iter().enumerate() {
+                    if j == i || poly.len() < 3 {
+                        continue;
+                    }
+                    let nrm = *sj - si;
+                    let mid = si + nrm * 0.5;
+                    tmp.clear();
+                    let m = poly.len();
+                    for a in 0..m {
+                        let (pa, pb) = (poly[a], poly[(a + 1) % m]);
+                        let (da, db) = ((pa - mid).dot(nrm), (pb - mid).dot(nrm));
+                        if da <= 0.0 {
+                            tmp.push(pa);
+                        }
+                        if (da < 0.0) != (db < 0.0) && (da - db).abs() > 1e-9 {
+                            tmp.push(pa + (pb - pa) * (da / (da - db)));
+                        }
+                    }
+                    std::mem::swap(&mut poly, &mut tmp);
+                }
+                if poly.len() < 3 {
+                    continue;
+                }
+                let pts: Vec<Pos2> = poly.iter().map(|q| g.xf(*q)).collect();
+                let fl = states[i].flash;
+                let k = if muted(i) { 0.3 } else { 1.0 };
+                let seed = g.xf(si);
+                // light through the pane: bright around the seed, deeper toward the lead
+                b.fan(
+                    seed,
+                    &pts,
+                    alpha(mix(cols[i], Color32::WHITE, 0.15 + 0.6 * fl), (0.55 + 0.4 * fl) * k),
+                    alpha(mix(cols[i], Color32::BLACK, 0.38), (0.45 + 0.3 * fl) * k),
+                );
+                if fl > 0.03 {
+                    b.fan(seed, &pts, add(cols[i], 0.4 * fl * k), add(cols[i], 0.06 * fl * k));
+                }
+                b.polyline(&pts, 3.4 * g.zoom, alpha(lead, 0.96), true);
+                b.polyline(&pts, 0.8, add(mix(cols[i], Color32::WHITE, 0.4), 0.08 + 0.5 * fl), true);
+            }
+            b.ring(g.xf(g.c), rim * g.zoom, 5.0 * g.zoom, alpha(lead, 0.96));
+            b.ring(g.xf(g.c), rim * g.zoom + 4.0 * g.zoom, 1.2, alpha(guide, 0.4));
+        }
+        VisualPreset::NoteHighway => {
+            // The score, written out ahead of time: every upcoming note flies toward the strike line.
+            // The drifting pendulums draw sweeping curves across the lanes, and the next unison
+            // arrives as a single wall of light.
+            let (per, off) = p.trigger.spec();
+            let win = highway_window(p);
+            let far = HIGHWAY_FAR;
+            let hw = |lane: f32, z: f32| {
+                let (q, sc) = highway(g, lane, z);
+                (g.xf(q), sc)
+            };
+            let lane_of = |i: usize| (i as f32 + 0.5) / n as f32 * 2.0 - 1.0;
+            let lw = 1.0 / n as f32;
+            let fade = |z: f32| (1.0 - z / far).clamp(0.0, 1.0).powf(0.8);
+            let near = -0.24f32;
+            // the road, fading into the distance
+            let road = mix(pal.bg_top, Color32::BLACK, 0.5);
+            let (l0, r0, l1, r1) = (hw(-1.05, near).0, hw(1.05, near).0, hw(-1.05, far).0, hw(1.05, far).0);
+            b.quad_cols([l1, r1, r0, l0], [alpha(road, 0.0), alpha(road, 0.0), alpha(road, 0.85), alpha(road, 0.85)]);
+            b.glow(hw(0.0, far).0, g.r * 0.7 * g.zoom, pal.at(0.5), 0.22 + 0.3 * f.sync);
+            if gs {
+                let step = (n / 24).max(1);
+                for k in (0..=n).step_by(step) {
+                    let lane = k as f32 / n as f32 * 2.0 - 1.0;
+                    let edge = k == 0 || k == n;
+                    b.line2(hw(lane, near).0, hw(lane, far).0, if edge { 2.0 } else { 1.0 }, 0.4, alpha(guide, if edge { 0.55 } else { 0.16 }), Color32::TRANSPARENT);
+                }
+                // one bar per swing of the slowest pendulum
+                let q0 = states[0].q;
+                for k in 0..10 {
+                    let z = ((q0.floor() + 1.0 + k as f64 - q0) / (per * p.swings(0)) / win) as f32;
+                    if z > far {
+                        break;
+                    }
+                    b.line(hw(-1.0, z).0, hw(1.0, z).0, 1.0, alpha(guide, 0.12 * fade(z)));
+                }
+            }
+            let pos01 = |i: usize| f.note_pos.get(i).copied().unwrap_or(0.5);
+            let hit_z = |i: usize, k: i64| -> f32 { ((((k as f64) / per + off) / p.swings(i) - g.u) / win) as f32 };
+            // wavefronts: link each note to the nearest note in the next lane
+            for i in 0..n.saturating_sub(1) {
+                let k0 = states[i].q.floor() as i64;
+                let w2 = p.swings(i + 1);
+                for j in 0..40 {
+                    let k = k0 + j;
+                    let z = hit_z(i, k);
+                    if z > far {
+                        break;
+                    }
+                    let u_h = ((k as f64) / per + off) / p.swings(i);
+                    let k2 = ((u_h * w2 - off) * per).round() as i64;
+                    let z2 = hit_z(i + 1, k2);
+                    let dz = (z2 - z).abs();
+                    if dz < 0.5 && z > 0.05 && z2 > 0.05 && z2 < far {
+                        let a = (1.0 - dz / 0.5).powi(2) * 0.85 * fade(z);
+                        let (qa, sa) = hw(lane_of(i), z);
+                        let (qb, sb) = hw(lane_of(i + 1), z2);
+                        b.line2(qa, qb, 2.4 * sa * g.zoom, 2.4 * sb * g.zoom, add(mix(cols[i], Color32::WHITE, 0.3), a), add(mix(cols[i + 1], Color32::WHITE, 0.3), a));
+                        b.line2(qa, qb, 9.0 * sa * g.zoom, 9.0 * sb * g.zoom, add(cols[i], a * 0.18), add(cols[i + 1], a * 0.18));
+                    }
+                }
+            }
+            // the notes themselves
+            for i in 0..n {
+                let st = &states[i];
+                let lane = lane_of(i);
+                let k0 = st.q.floor() as i64;
+                for j in 0..40 {
+                    let k = k0 + j;
+                    let z = hit_z(i, k);
+                    if z > far {
+                        break;
+                    }
+                    if z < near {
+                        continue;
+                    }
+                    let Some(vel) = hit_velocity(p, i, k, pos01(i)) else { continue };
+                    let passed = if z < 0.0 { 1.0 - z / near } else { 1.0 };
+                    let a = fade(z) * passed * (0.45 + 0.55 * vel);
+                    let half = 0.07;
+                    let (a0, a1) = (hw(lane - lw * 0.74, z + half).0, hw(lane + lw * 0.74, z + half).0);
+                    let (b0, b1) = (hw(lane - lw * 0.74, z - half).0, hw(lane + lw * 0.74, z - half).0);
+                    let (cq, sc) = hw(lane, z);
+                    b.glow(cq, g.rect.width() * lw * 0.9 * sc * g.zoom, cols[i], 0.4 * a);
+                    let hot = mix(cols[i], Color32::WHITE, 0.45);
+                    b.quad_cols([a0, a1, b1, b0], [alpha(cols[i], 0.75 * a), alpha(cols[i], 0.75 * a), alpha(hot, 0.95 * a), alpha(hot, 0.95 * a)]);
+                }
+            }
+            // the next unison, approaching
+            let zu = ((g.u.floor() + 1.0 - g.u) / win) as f32;
+            if zu < far {
+                let (qa, sa) = hw(-1.03, zu);
+                let (qb, _) = hw(1.03, zu);
+                let a = fade(zu);
+                b.line(qa, qb, 12.0 * sa * g.zoom, add(pal.at(0.5), 0.18 * a));
+                b.line(qa, qb, 2.5 * sa * g.zoom, add(Color32::WHITE, 0.75 * a));
+            }
+            // strike line and the pads that light up
+            let (sl, sr) = (hw(-1.05, 0.0).0, hw(1.05, 0.0).0);
+            b.line(sl, sr, 16.0 * g.zoom, add(guide, 0.10 + 0.10 * f.sync));
+            b.line(sl, sr, 2.5 * g.zoom, alpha(mix(guide, Color32::WHITE, 0.55), 0.9));
+            for i in 0..n {
+                let fl = states[i].flash;
+                if fl > 0.02 && !muted(i) {
+                    let lane = lane_of(i);
+                    let (a0, a1) = (hw(lane - lw * 0.9, 0.1).0, hw(lane + lw * 0.9, 0.1).0);
+                    let (b0, b1) = (hw(lane - lw * 0.9, -0.1).0, hw(lane + lw * 0.9, -0.1).0);
+                    b.quad_cols([a0, a1, b1, b0], [add(cols[i], 0.8 * fl); 4]);
+                    let (pad, _) = hw(lane, 0.0);
+                    let beam = vec2(0.0, -h * 0.34 * fl * g.zoom);
+                    let wpx = g.rect.width() * lw * 0.5 * g.zoom;
+                    b.line2(pad, pad + beam, wpx, wpx * 0.3, add(cols[i], 0.55 * fl), Color32::TRANSPARENT);
+                }
+            }
+        }
+        VisualPreset::StringArt => {
+            // A thread from every peg to its pendulum, which runs around the rim. In unison the threads
+            // form a star; as the pendulums drift, their envelope blooms into cardioids and many-cusped roses.
+            let center = g.xf(g.c);
+            let rr = g.r * 0.93 * g.zoom;
+            b.ring(center, rr, 1.6 * g.zoom, alpha(guide, 0.5));
+            b.ring(center, rr + 6.0 * g.zoom, 1.0, alpha(guide, 0.14));
+            let turns0 = fracf(states[0].p);
+            let twist = neighbour_twist(p, g.u);
+            let total = (520.0 * g.detail.clamp(0.25, 1.0)) as usize;
+            let sub = (total / n.max(1)).clamp(2, 28);
+            // where the winding flips direction the filler threads fade, so nothing ever jumps
+            let soft = 1.0 - (2.0 * twist.abs()).powi(12);
+            let pt = |ang: f32| g.xf(string_art_point(g, ang));
+            for k in 0..n * sub {
+                if k % sub == 0 {
+                    continue;
+                }
+                let sx = k as f32 / sub as f32;
+                let seam = if sx > (n - 1) as f32 { (1.0 - (sx - (n - 1) as f32)).powi(2) } else { 1.0 };
+                let home = TAU * sx / n as f32 - PI * 0.5;
+                let end = home + TAU * (turns0 + twist * sx);
+                b.line(pt(home), pt(end), 1.0, add(pal.at(sx / n as f32), 0.15 * soft * seam));
+            }
+            for i in 0..n {
+                let home = TAU * i as f32 / n as f32 - PI * 0.5;
+                let peg = pt(home);
+                let (ball, _) = pos_at(p, g, i, 0, states[i].p, states[i].q);
+                let fl = states[i].flash;
+                let k = if muted(i) { 0.25 } else { 1.0 };
+                b.line(peg, ball, 1.5, add(mix(cols[i], Color32::WHITE, 0.2), (0.38 + 0.6 * fl) * k));
+                if fl > 0.03 {
+                    b.line(peg, ball, 7.0, add(cols[i], 0.22 * fl * k));
+                    b.glow(peg, base_r * (2.0 + 5.0 * fl), cols[i], 0.6 * fl * k);
+                }
+                b.disc(peg, 2.4 * g.zoom, alpha(mix(guide, Color32::WHITE, 0.45), 0.95));
+            }
+            b.glow(center, g.r * 0.4 * g.zoom, pal.at(0.5), 0.05 + 0.25 * f.sync);
         }
         VisualPreset::Atom => {
             if gs {
@@ -1643,14 +2121,25 @@ fn draw_connections(b: &mut Batch, f: &VisFrame, g: &Geo, pal: &Pal, pos: &[Pos2
 fn draw_trails(b: &mut Batch, f: &VisFrame, g: &Geo, cols: &[Color32], base_r: f32, budget: usize) {
     let p = f.p;
     let n = p.pendulums;
-    if p.trail <= 0.01 || matches!(p.visual, VisualPreset::Ripples | VisualPreset::Equalizer | VisualPreset::Ridgelines | VisualPreset::AuroraCurtains) {
+    if p.trail <= 0.01
+        || matches!(
+            p.visual,
+            VisualPreset::Ripples
+                | VisualPreset::Equalizer
+                | VisualPreset::Ridgelines
+                | VisualPreset::AuroraCurtains
+                | VisualPreset::Cymatics
+                | VisualPreset::StainedGlass
+                | VisualPreset::NoteHighway
+        )
+    {
         return;
     }
     // some presets read better with a longer or shorter memory
     let span_k: f32 = match p.visual {
         VisualPreset::Harmonograph => 3.0,
         VisualPreset::Spirograph | VisualPreset::Lissajous => 1.6,
-        VisualPreset::Metronomes | VisualPreset::Fireflies => 0.6,
+        VisualPreset::Metronomes | VisualPreset::Fireflies | VisualPreset::StringArt => 0.6,
         _ => 1.0,
     };
     let ncopies = copies(p);
@@ -1852,6 +2341,10 @@ pub fn draw(painter: &Painter, f: &VisFrame) -> Vec<BallHit> {
         amp: p.amplitude,
         n,
         rate: f.rate,
+        u: f.u,
+        sway: if f.calm { 0.0 } else { (f.time * 0.11).sin() as f32 },
+        orbit: if f.calm { 0.6 } else { 0.6 + (f.time * 0.07) as f32 },
+        detail: f.quality.clamp(0.05, 1.0),
     };
     let g0 = base_geo(0);
     let states: Vec<PState> = (0..n).map(|i| pendulum_state(f, i, f.u)).collect();
@@ -1897,14 +2390,25 @@ pub fn draw(painter: &Painter, f: &VisFrame) -> Vec<BallHit> {
                 VisualPreset::Mandala => r *= 0.75,
                 VisualPreset::Tunnel => r *= 1.4,
                 VisualPreset::Fireflies => {
-                    a *= 0.5 + 0.5 * st.flash;
+                    a *= 0.65 + 0.35 * st.flash;
                 }
+                VisualPreset::NoteHighway => r *= 1.25,
                 VisualPreset::AuroraCurtains => r *= 0.75,
                 VisualPreset::Ridgelines => r *= 0.8,
+                VisualPreset::Cymatics => r *= 0.8,
+                VisualPreset::StainedGlass => r *= 0.55,
+                VisualPreset::Helix => r *= 1.15,
+                VisualPreset::TorusKnot => r *= 1.2,
                 _ => {}
             }
             let rot = p.shape_spin * (st.p as f32 * TAU) + i as f32 * 0.37 + c as f32 * 0.9;
-            draw_ball(&mut b, p, pos, r, cols[i], if muted(i) { 0.0 } else { st.flash }, a, rot, f.time, react);
+            if n * ncopies * kal > 700 && (c > 0 || k > 0) {
+                // a great many mirrored copies: draw the echoes as simple lights so the frame stays quick
+                let fl = if muted(i) { 0.0 } else { st.flash };
+                b.disc(pos, r * (1.0 + 0.4 * fl), alpha(mix(cols[i], Color32::WHITE, 0.1 + 0.6 * fl), a));
+            } else {
+                draw_ball(&mut b, p, pos, r, cols[i], if muted(i) { 0.0 } else { st.flash }, a, rot, f.time, react);
+            }
             if k == 0 && c == 0 {
                 hits.push(BallHit {
                     pendulum: i,
@@ -2038,6 +2542,9 @@ mod bench {
             }
             let ms = total / 5.0 * 1000.0;
             let _ = verts;
+            if ms > 4.0 {
+                println!("  {:>6.2} ms  {}", ms, v.label());
+            }
             if ms > worst.0 {
                 worst = (ms, v.label().to_string());
             }

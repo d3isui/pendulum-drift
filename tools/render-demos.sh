@@ -9,7 +9,8 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 echo "• sample pack"
 "$bin" --export-samples "$tmp/pendulum-drift-samples" >/dev/null
 {
-  echo "Pendulum Drift sample pack — 53 one-shots, 48 kHz / 24-bit mono WAV, dry, normalised to -1 dBFS."
+  count=$(ls "$tmp/pendulum-drift-samples"/*.wav | wc -l)
+  echo "Pendulum Drift sample pack — $count one-shots, 48 kHz / 24-bit mono WAV, dry, normalised to -1 dBFS."
   echo "The note each sample was rendered at is in its file name (s = sharp)."
   echo "Regenerate with: pendulum-drift --export-samples DIR"
 } > "$tmp/pendulum-drift-samples/README.txt"
@@ -28,7 +29,7 @@ echo "• instrument tour"
 i=0
 while IFS=$'\t' read -r kind midi label; do
   octave=$(( midi / 12 - 2 ))
-  slow=$(case "$kind" in ChurchBell|Gong|TubularBell|BowedBowl|Waterphone|WineGlass|SoftPad|Theremin|MusicalSaw|AeolianPipe) echo 1;; *) echo 0;; esac)
+  slow=$(case "$kind" in ChurchBell|Gong|TubularBell|BowedBowl|Waterphone|WineGlass|SoftPad|Theremin|MusicalSaw|AeolianPipe|Choir|Tingsha) echo 1;; *) echo 0;; esac)
   pend=$([ "$slow" = 1 ] && echo 5 || echo 8); tempo=$([ "$slow" = 1 ] && echo 30 || echo 50)
   printf '{"pendulums":%s,"base_swings":6,"tempo":%s,"drone_on":false,"reverb_mix":0.32,"reverb_size":0.8,"delay_mix":0.08,"scale":"PentatonicMajor","root":2,"octave":%s,"humanize":0.2}' \
     "$pend" "$tempo" "$octave" > "$tmp/t$i.json"
@@ -46,7 +47,8 @@ JSON
 sed 's/"tempo":40/"tempo":60/' "$tmp/base.json" > "$tmp/prog.json"
 : > "$tmp/drone.txt"; j=0
 for preset in "Warm analog" "Cathedral" "Tanpura" "Ghost choir" "Glass halo" "Night wind" "Cello" "FM shimmer" \
-              "Supersaw" "Hollow" "String ensemble" "Pulsing" "Dark dub"; do
+              "Supersaw" "String ensemble" "Dark dub" "Aurora shimmer" "Deep space" "Singing bowls" \
+              "Sunken cathedral" "Ocean breath"; do
   "$bin" --render "$tmp/d$j.wav" --seconds 11 --preset "$tmp/base.json" --drone-preset "$preset" >/dev/null
   echo "file '$tmp/d$j.wav'" >> "$tmp/drone.txt"; j=$((j + 1))
 done
