@@ -130,6 +130,25 @@ pub struct PendulumApp {
     pub(crate) applied_scale: f32,
     pub(crate) fps: f32,
     pub(crate) gallery: Option<Gallery>,
+    pub(crate) streamer: StreamerState,
+}
+
+/// Streamer mode's running state (the settings live in `Params`).
+#[derive(Default)]
+pub(crate) struct StreamerState {
+    /// Seconds of playback since the last look change.
+    pub elapsed: f64,
+    /// The timer has run out and we're waiting for the next unison.
+    pub pending: bool,
+    /// The look we're fading away from, and when the fade began.
+    pub fade: Option<(Params, f64)>,
+    /// Play order for the shuffled source, and where we are in it.
+    pub order: Vec<usize>,
+    pub pos: usize,
+    /// Index of the look shown last, within its source list.
+    pub last: Option<usize>,
+    /// Name of the current look, for the status line.
+    pub name: String,
 }
 
 /// Developer tool: steps through visuals or scenes at fixed points in the cycle and saves a
@@ -262,6 +281,7 @@ impl PendulumApp {
             applied_scale: 0.0,
             fps: 60.0,
             gallery: None,
+            streamer: StreamerState::default(),
         };
         if let Some(i) = std::env::var("PENDULUM_DRIFT_VISUAL").ok().and_then(|v| v.parse::<usize>().ok()) {
             app.params.visual = VisualPreset::ALL[i % VisualPreset::ALL.len()];
@@ -354,6 +374,7 @@ impl PendulumApp {
         p.ui_scale = self.params.ui_scale;
         p.show_intro = self.params.show_intro;
         p.show_watermark = self.params.show_watermark;
+        p.copy_streamer_settings(&self.params);
         if p.instrument != InstrumentKind::Sample {
             p.sample_path = self.params.sample_path.clone();
             p.sample_root = self.params.sample_root;
@@ -570,7 +591,134 @@ impl PendulumApp {
         self.params = p;
     }
 
+    /// Counts down while playing and swaps the look when the time is up.
+    pub(crate) fn streamer_tick(&mut self, dt: f64) {
+        let fade_len = self.params.streamer_fade as f64;
+        if let Some((_, start)) = &self.streamer.fade {
+            if self.shared.now() - start > fade_len {
+                self.streamer.fade = None;
+            }
+        }
+        if !self.params.streamer {
+            self.streamer.elapsed = 0.0;
+            self.streamer.pending = false;
+            return;
+        }
+        if self.playing {
+            self.streamer.elapsed += dt;
+        }
+        if !self.streamer.pending && self.streamer.elapsed >= self.params.streamer_minutes as f64 * 60.0 {
+            if self.params.streamer_on_unison {
+                self.streamer.pending = true;
+            } else {
+                self.next_look();
+            }
+        }
+    }
+
+    /// Seconds until streamer mode changes the look (None while it waits for unison).
+    pub(crate) fn streamer_remaining(&self) -> Option<f64> {
+        if self.streamer.pending {
+            None
+        } else {
+            Some((self.params.streamer_minutes as f64 * 60.0 - self.streamer.elapsed).max(0.0))
+        }
+    }
+
+    /// Crossfades to the next look from the streamer source. Only visual settings change.
+    pub(crate) fn next_look(&mut self) {
+        let seed = (self.shared.now() * 1e6) as u64 ^ 0x5EED_1001;
+        let mut src = self.params.streamer_source;
+        let presets: Vec<Params> = if src == StreamerSource::Presets {
+            self.user_presets.iter().filter_map(|(_, path)| read_params(path).ok()).collect()
+        } else {
+            Vec::new()
+        };
+        if src == StreamerSource::Presets && presets.is_empty() {
+            src = StreamerSource::Scenes;
+        }
+        let old = self.params.clone();
+        let mut look = self.params.clone();
+        let names: Vec<String>;
+        let pick_in_order = |last: Option<usize>, current: Option<usize>, n: usize| -> usize {
+            match last.or(current) {
+                Some(i) => (i + 1) % n,
+                None => 0,
+            }
+        };
+        match src {
+            StreamerSource::Scenes | StreamerSource::Presets => {
+                let (list, list_names): (Vec<&Params>, Vec<String>) = if src == StreamerSource::Scenes {
+                    (self.scenes.iter().map(|s| &s.1).collect(), self.scenes.iter().map(|s| s.0.to_string()).collect())
+                } else {
+                    (presets.iter().collect(), self.user_presets.iter().map(|s| s.0.clone()).collect())
+                };
+                names = list_names;
+                let current = if src == StreamerSource::Scenes { self.current_scene } else { None };
+                let mut i = pick_in_order(self.streamer.last.filter(|i| *i < list.len()), current, list.len());
+                // skip a look that would show the same visual again
+                for _ in 0..list.len() {
+                    if list[i].visual != self.params.visual || list.len() == 1 {
+                        break;
+                    }
+                    i = (i + 1) % list.len();
+                }
+                look.copy_look(list[i]);
+                self.streamer.last = Some(i);
+                self.streamer.name = names.get(i).cloned().unwrap_or_default();
+            }
+            StreamerSource::ScenesShuffled => {
+                let n = self.scenes.len();
+                if self.streamer.order.len() != n || self.streamer.pos >= n {
+                    // a fresh shuffle each round, never starting on what's showing now
+                    let mut order: Vec<usize> = (0..n).collect();
+                    let mut r = seed | 1;
+                    for k in (1..n).rev() {
+                        r ^= r << 13;
+                        r ^= r >> 7;
+                        r ^= r << 17;
+                        order.swap(k, (r % (k as u64 + 1)) as usize);
+                    }
+                    if order.first().is_some_and(|i| self.scenes[*i].1.visual == self.params.visual) && n > 1 {
+                        order.swap(0, n - 1);
+                    }
+                    self.streamer.order = order;
+                    self.streamer.pos = 0;
+                }
+                let i = self.streamer.order[self.streamer.pos];
+                self.streamer.pos += 1;
+                look.copy_look(&self.scenes[i].1);
+                self.streamer.last = Some(i);
+                self.streamer.name = self.scenes[i].0.to_string();
+            }
+            StreamerSource::Visuals => {
+                let all = VisualPreset::ALL;
+                let i = all.iter().position(|v| *v == self.params.visual).unwrap_or(0);
+                look.visual = all[(i + 1) % all.len()];
+                self.streamer.name = look.visual.label().to_string();
+            }
+            StreamerSource::Random => {
+                let p = scenes::shuffle_look(&self.params, seed);
+                look.copy_look(&p);
+                self.streamer.name = format!("{} · {}", look.visual.label(), look.palette.label());
+            }
+        }
+        look.sanitize();
+        // the fade starts from whatever is on screen right now, even mid-fade
+        let from = match &self.streamer.fade {
+            Some((prev, start)) if self.shared.now() - start < self.params.streamer_fade as f64 * 0.5 => prev.clone(),
+            _ => old,
+        };
+        self.params = look;
+        self.streamer.fade = Some((from, self.shared.now()));
+        self.streamer.elapsed = 0.0;
+        self.streamer.pending = false;
+    }
+
     pub(crate) fn on_unison(&mut self) {
+        if self.params.streamer && self.streamer.pending {
+            self.next_look();
+        }
         let seed = (self.shared.now() * 1e6) as u64;
         match self.params.auto_change {
             AutoChange::Off => {}
@@ -652,6 +800,9 @@ impl PendulumApp {
                 i.key_pressed(Key::B),
             )
         });
+        if ctx.input(|i| i.key_pressed(Key::N)) {
+            self.next_look();
+        }
         if space {
             let on = !self.playing;
             self.set_playing(on);
@@ -718,6 +869,7 @@ impl PendulumApp {
         if dt > 0.0 {
             self.fps += ((1.0 / dt as f32).min(240.0) - self.fps) * 0.05;
         }
+        self.streamer_tick(dt);
         let rate_param = self.params.cycle_rate();
         if self.audio.is_none() {
             if self.playing {

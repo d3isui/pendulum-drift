@@ -240,6 +240,25 @@ pub fn slider_row<N: egui::emath::Numeric>(
 
 /// A slider with a solid, compact handle (egui's default handle is hollow with our button fills).
 pub fn slider<N: egui::emath::Numeric>(ui: &mut Ui, value: &mut N, range: RangeInclusive<N>, width: f32) -> Response {
+    slider_ex(ui, value, range, width, false)
+}
+
+/// Like `slider_row`, on a logarithmic track (more room for the small values).
+pub fn slider_row_log<N: egui::emath::Numeric>(ui: &mut Ui, label: &str, value: &mut N, range: RangeInclusive<N>, shown: String, tip: &str) -> Response {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(label).color(TEXT_2));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(value_text(shown));
+        });
+    });
+    let w = ui.available_width();
+    let r = slider_ex(ui, value, range, w - 2.0, true);
+    let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
+    ui.add_space(2.0);
+    r
+}
+
+pub fn slider_ex<N: egui::emath::Numeric>(ui: &mut Ui, value: &mut N, range: RangeInclusive<N>, width: f32, log: bool) -> Response {
     ui.scope(|ui| {
         ui.spacing_mut().slider_width = width;
         ui.spacing_mut().interact_size.y = 18.0;
@@ -252,7 +271,7 @@ pub fn slider<N: egui::emath::Numeric>(ui: &mut Ui, value: &mut N, range: RangeI
         w.active.bg_fill = Color32::WHITE;
         w.active.fg_stroke = Stroke::new(2.5, ACCENT);
         w.active.expansion = 1.5;
-        egui::Slider::new(value, range).show_value(false).ui(ui)
+        egui::Slider::new(value, range).show_value(false).logarithmic(log).ui(ui)
     })
     .inner
 }

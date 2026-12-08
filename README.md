@@ -36,6 +36,7 @@ It runs natively on **Linux** and **Windows**. It's a single binary with no runt
 - **A full drone engine.** 14 sources and 19 presets, from singing bowls to deep space, with chords that change at every unison and granular clouds or seamless loops made from any audio file.
 - **30 visuals × 22 palettes.** Living stained glass, a cymatics pool, a 3D note highway, string art, a torus knot, a pendulum-wave machine, aurora curtains and more, with sparkles, trails, kaleidoscope and camera motion.
 - **Made for watching.** The visuals fill the window, controls live in a sidebar with live previews, and everything fades away when you stop moving the mouse. Calm mode is there for anyone sensitive to flashing light.
+- **Streamer mode.** A new look every 1 to 120 minutes with a slow crossfade, while the music carries on untouched.
 - **37 ready-made scenes**, a *Surprise me* button, presets, and WAV export.
 
 ![Pendulum Drift main window](docs/screenshot-main.jpg)
@@ -83,6 +84,7 @@ The default tempo is slow on purpose: 4 swings per minute, with a full drift-apa
 | `R` | restart in sync | `P` / `B` | next palette / background |
 | `H` | hide / show controls | `L` | shuffle the look |
 | `F` / `F11` | fullscreen | `1`–`6` | switch tab |
+| `N` | next look (streamer mode) | | |
 
 **[Read the user guide →](docs/GUIDE.md)** It walks through every control, tab by tab.
 

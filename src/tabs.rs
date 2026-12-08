@@ -1091,7 +1091,96 @@ impl PendulumApp {
     }
 
     // ================================================================== SETTINGS
+    /// Streamer mode: a new look every few minutes while the music carries on untouched.
+    fn streamer_card(&mut self, ui: &mut Ui) {
+        let acc = VIOLET;
+        let mut skip = false;
+        let was_on = self.params.streamer;
+        let remaining = self.streamer_remaining();
+        let no_presets = self.user_presets.is_empty();
+        let name = self.streamer.name.clone();
+        let mut on = was_on;
+        let p = &mut self.params;
+        card_with(
+            ui,
+            "Streamer mode",
+            acc,
+            |ui| {
+                switch(ui, &mut on).on_hover_text("Streamer mode on/off");
+            },
+            |ui| {
+                help(ui, "Changes the look on a timer with a slow crossfade. Only the visuals change: the music carries on exactly as it is.");
+                ui.add_space(SP_1);
+                let m = p.streamer_minutes.round() as u32;
+                slider_row_log(
+                    ui,
+                    "Change every",
+                    &mut p.streamer_minutes,
+                    1.0..=120.0,
+                    if m == 1 { "1 minute".into() } else if m < 60 || m % 60 != 0 { format!("{m} minutes") } else if m == 60 { "1 hour".into() } else { "2 hours".into() },
+                    "From 1 minute to 2 hours. The timer only runs while the music plays.",
+                );
+                p.streamer_minutes = p.streamer_minutes.round().clamp(1.0, 120.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                    for v in [1.0f32, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0] {
+                        let label = if v >= 60.0 { format!("{} h", v / 60.0) } else { format!("{v} min") };
+                        if chip(ui, &label, p.streamer_minutes == v, acc).clicked() {
+                            p.streamer_minutes = v;
+                        }
+                    }
+                });
+                ui.add_space(SP_1);
+                combo_row(ui, "Next look from", &mut p.streamer_source, StreamerSource::ALL, |v| v.label());
+                help(
+                    ui,
+                    match p.streamer_source {
+                        StreamerSource::Scenes => "Steps through the looks of the factory scenes, one after another.",
+                        StreamerSource::ScenesShuffled => "The factory scenes' looks in a new random order each round, with no repeats.",
+                        StreamerSource::Presets if no_presets => "You have no saved presets yet, so the factory scene looks are used.",
+                        StreamerSource::Presets => "Steps through the looks of your saved presets.",
+                        StreamerSource::Visuals => "Keeps your colors and effects and moves on to the next visual.",
+                        StreamerSource::Random => "A freshly shuffled look every time: visual, palette, background, balls and effects.",
+                    },
+                );
+                knob_row(ui, |ui| {
+                    Knob::new("Crossfade", &mut p.streamer_fade, 0.5, 30.0, 8.0)
+                        .log()
+                        .unit("s")
+                        .decimals(1)
+                        .accent(acc)
+                        .tip("How long one look takes to melt into the next")
+                        .show(ui);
+                });
+                toggle_row(ui, "Wait for the next unison", &mut p.streamer_on_unison, "Times each change to the moment the pendulums realign. This can add up to one cycle.");
+                ui.add_space(SP_1);
+                if was_on {
+                    let status = match remaining {
+                        Some(s) => format!("Next look in {}", fmt_time(s)),
+                        None => "Next look at the coming unison".to_string(),
+                    };
+                    let status = if name.is_empty() { status } else { format!("{status}  ·  now showing {name}") };
+                    ui.label(RichText::new(status).font(body(12.0)).color(TEXT_2));
+                }
+                if action_button(ui, Icon::Sparkle, "Next look now", was_on).on_hover_text("Crossfade to the next look right away (N)").clicked() {
+                    skip = true;
+                }
+                help(ui, "Tip: press H for clean view. The controls and the mouse pointer fade away when the mouse rests.");
+            },
+        );
+        self.params.streamer = on;
+        if self.params.streamer && !was_on {
+            self.streamer.elapsed = 0.0;
+            self.streamer.pending = false;
+            self.notify(format!("Streamer mode on: a new look every {}", fmt_time(self.params.streamer_minutes as f64 * 60.0)));
+        }
+        if skip {
+            self.next_look();
+        }
+    }
+
     pub(crate) fn tab_settings(&mut self, ui: &mut Ui) {
+        self.streamer_card(ui);
         let acc = TEXT_2;
         let p = &mut self.params;
         card(ui, "Display", BLUE, |ui| {
@@ -1127,7 +1216,7 @@ impl PendulumApp {
         });
 
         card(ui, "Keyboard", VIOLET, |ui| {
-            let rows: [(&[&str], &str); 10] = [
+            let rows: [(&[&str], &str); 11] = [
                 (&["Space"], "Play / pause"),
                 (&["R"], "Restart in sync"),
                 (&["H"], "Hide / show controls"),
@@ -1137,6 +1226,7 @@ impl PendulumApp {
                 (&["P"], "Next palette"),
                 (&["B"], "Next background"),
                 (&["L"], "Shuffle the look"),
+                (&["N"], "Next look (streamer mode)"),
                 (&["Tab"], "Move between controls"),
             ];
             for (keys, what) in rows {

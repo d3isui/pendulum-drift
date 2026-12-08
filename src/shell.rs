@@ -142,7 +142,21 @@ impl PendulumApp {
             quality: 1.0,
             calm: self.params.calm,
         };
-        let hits = visuals::draw(&painter, &frame);
+        // streamer mode: the outgoing look stays underneath while the new one fades in over it
+        let fade = self.streamer.fade.as_ref().map(|(from, start)| {
+            let t = ((frame.time - start) / self.params.streamer_fade.max(0.1) as f64).clamp(0.0, 1.0) as f32;
+            (from, t * t * (3.0 - 2.0 * t))
+        });
+        let hits = if let Some((from, t)) = fade {
+            let mut old = self.params.clone();
+            old.copy_look(from);
+            visuals::draw(&painter, &VisFrame { p: &old, quality: 0.7, ..frame });
+            let mut over = painter.clone();
+            over.set_opacity(t);
+            visuals::draw(&over, &VisFrame { quality: 0.7 + 0.3 * t, ..frame })
+        } else {
+            visuals::draw(&painter, &frame)
+        };
 
         let resp = ui.interact(scene, Id::unique("canvas"), Sense::click());
         if resp.clicked() {
@@ -292,6 +306,10 @@ impl PendulumApp {
         let now = self.shared.now();
         let idle = now - self.last_pointer_move;
         let visible = self.show_panel || idle < 2.5 || !self.playing;
+        if !visible && idle > 3.0 && self.gallery.is_none() {
+            // clean view and a resting mouse: hide the pointer too, so nothing sits over the picture
+            ctx.set_cursor_icon(egui::CursorIcon::None);
+        }
         let t = ctx.animate_bool_with_time(Id::unique("transport_vis"), visible, if visible { 0.18 } else { 0.7 });
         if t < 0.01 {
             // controls hidden and idle: just a hairline of progress along the bottom
@@ -391,13 +409,17 @@ impl PendulumApp {
         let galley = p.layout_no_wrap(left, strong(12.5), TEXT);
         let lw = galley.size().x;
         p.galley(pos2(rect.left(), rect.top() + 3.0), galley, TEXT);
-        p.text(
-            pos2(rect.left() + lw + 8.0, rect.top() + 3.0),
-            Align2::LEFT_TOP,
-            format!("unison in {}", fmt_time(remaining)),
-            body(12.0),
-            TEXT_2,
-        );
+        let unison = format!("unison in {}", fmt_time(remaining));
+        let ug = p.layout_no_wrap(unison, body(12.0), TEXT_2);
+        let uw = ug.size().x;
+        p.galley(pos2(rect.left() + lw + 8.0, rect.top() + 3.0), ug, TEXT_2);
+        if self.params.streamer {
+            let next = match self.streamer_remaining() {
+                Some(s) => format!("·  next look in {}", fmt_time(s)),
+                None => "·  next look at unison".to_string(),
+            };
+            p.text(pos2(rect.left() + lw + uw + 16.0, rect.top() + 3.0), Align2::LEFT_TOP, next, body(12.0), VIOLET);
+        }
         p.text(
             pos2(rect.right(), rect.top() + 3.0),
             Align2::RIGHT_TOP,
