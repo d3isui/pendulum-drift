@@ -25,18 +25,18 @@ with visuals locked to the sound down to the sample.
 It runs natively on **Linux** and **Windows**. It's a single binary with no runtime, plugins or web view.
 
 <p align="center">
-  <img src="docs/hero-aurora.jpg" width="49%" alt="Aurora curtains">
-  <img src="docs/hero-synthwave.jpg" width="49%" alt="Synthwave tunnel">
+  <img src="docs/hero-glass.jpg" width="49%" alt="Stained glass choir">
+  <img src="docs/hero-highway.jpg" width="49%" alt="Felt piano highway">
 </p>
 
 ## Highlights
 
 - **Sound and image from one clock.** Every collision is computed to the exact audio sample, and the visuals evaluate the same formula, so a ball lights up the moment its note sounds.
-- **53 instruments, or your own sound.** Bells, glass, wind chimes, blown bottles, ball bearings on steel, bowed saws and more, mostly built with modal synthesis. Load your own sample and trim, loop, tune and filter it on the waveform.
-- **A full drone engine.** 14 sources from formant choir to tanpura, chords that change at every unison, and granular clouds or seamless loops made from any audio file.
-- **28 visuals × 22 palettes.** A 3D pendulum-wave machine, aurora curtains, ridgelines, a harmonograph, tunnels, galaxies and more, with sparkles, trails, kaleidoscope and camera motion.
+- **55 instruments, or your own sound.** Felt piano, choir voices, hammered dulcimer, bells, glass, wind chimes, blown bottles, ball bearings on steel, bowed saws and more. Load your own sample and trim, loop, tune and filter it on the waveform.
+- **A full drone engine.** 14 sources and 19 presets, from singing bowls to deep space, with chords that change at every unison and granular clouds or seamless loops made from any audio file.
+- **30 visuals × 22 palettes.** Living stained glass, a cymatics pool, a 3D note highway, string art, a torus knot, a pendulum-wave machine, aurora curtains and more, with sparkles, trails, kaleidoscope and camera motion.
 - **Made for watching.** The visuals fill the window, controls live in a sidebar with live previews, and everything fades away when you stop moving the mouse. Calm mode is there for anyone sensitive to flashing light.
-- **32 ready-made scenes**, a *Surprise me* button, presets, and WAV export.
+- **37 ready-made scenes**, a *Surprise me* button, presets, and WAV export.
 
 ![Pendulum Drift main window](docs/screenshot-main.jpg)
 
@@ -48,7 +48,7 @@ Get the latest build from **[Releases](https://github.com/d3isui/pendulum-drift/
 |---|---|---|
 | Linux x86_64 | `pendulum-drift-…-linux-x86_64.tar.gz` | Extract and run `./pendulum-drift`. `./install-local.sh` adds a menu entry. Needs `alsa-lib` (`pipewire-alsa` recommended). |
 | Windows x86_64 | `pendulum-drift-…-windows-x86_64.zip` | Extract and run `pendulum-drift.exe`. No installer needed. |
-| Sample pack | `pendulum-drift-samples.zip` | All 53 instruments as dry 24-bit one-shot WAVs. |
+| Sample pack | `pendulum-drift-samples.zip` | All 55 instruments as dry 24-bit one-shot WAVs. |
 | Demos | `instrument-tour.mp3`, `drone-tour.mp3`, `classic-pendulum-wave.mp3` | Listen before you install. |
 
 <details>
@@ -70,7 +70,7 @@ On Windows, install Rust from <https://rustup.rs> and run `cargo build --release
 
 ## Quick start
 
-1. Open the **Scenes** tab and click a tile. *Classic pendulum wave*, *Crystal globe* and *Porch wind chimes* are good first stops.
+1. Open the **Scenes** tab and click a tile. *Stained glass choir*, *Felt piano highway* and *Classic pendulum wave* are good first stops.
 2. Watch the bar at the bottom: it counts down to the next **unison**, when every pendulum realigns.
 3. Explore the tabs on the left: **Motion**, **Sound**, **Drone**, **Visuals**, **Settings**.
 4. Press **H** to hide the controls and **F** for fullscreen. Then let it run.
@@ -91,7 +91,7 @@ The default tempo is slow on purpose: 4 swings per minute, with a full drift-apa
 ![Scene showcase](docs/showcase-scenes.jpg)
 
 <details>
-<summary><b>All 28 visual presets</b></summary>
+<summary><b>All 30 visual presets</b></summary>
 
 ![Visual presets](docs/visual-presets.jpg)
 </details>
@@ -149,7 +149,7 @@ packaging/        Arch PKGBUILD, desktop entry, local installer
 
 **Releasing:** bump `version` in `Cargo.toml`, add a `CHANGELOG.md` section (and optionally `docs/release-notes/vX.Y.Z.md`), and push to `main`. The release workflow builds Linux and Windows, renders the sample pack and demos, and publishes a tagged release.
 
-**Contributing:** issues and pull requests are welcome. `cargo test --release` runs the sync, instrument, drone, sample and frame-time tests.
+**Contributing:** issues and pull requests are welcome. `cargo test --release` runs the sync, instrument, drone, sample and frame-time tests. To review the visuals, `PENDULUM_DRIFT_GALLERY=dir pendulum-drift` saves a screenshot of every visual (add `PENDULUM_DRIFT_GALLERY_SCENES=1` for every scene, and `PENDULUM_DRIFT_GALLERY_U=0.06,0.31,0.98` to pick points in the cycle).
 </details>
 
 ## License

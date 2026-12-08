@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.8.0 — the review release
+
+Everything was reviewed: the weakest pieces were cut, the rest polished, and new ones added.
+
+**Visuals (30)**
+- **New:** Torus knot (3D), Cymatics, Stained glass, Note highway (3D) and String art.
+- **Cut:** Note rain, Clockwork hands and Polygon paths. Presets that used them open with Bouncing balls, Metronomes and Orbits.
+- **Reworked:** Pendulum row (3D) has a proper camera that sways gently. Double helix is now a real twisting ladder. Mandala is truly symmetric, with lace between its arms. Ripples is a pond seen from the bank. Sunburst has a sun. Fireflies fly over a meadow. Ridgelines, Metronomes and Bouncing balls were cleaned up.
+- The Visual list is regrouped so related visuals sit together.
+
+**Instruments (55)**
+- **New:** Felt piano, Choir voices, Hammered dulcimer, Analog pluck and Tingsha chimes.
+- **Cut:** Toy piano, Tin can and Guiro. Presets that used them open with Music box, Cowbell and Woodblock.
+- **Polished:** Blown bottle and Pan flute hold their pitch properly. Harp rings longer; Koto is brighter with a pressed-in bend; Pizzicato is rounder. Kalimba, Marimba, Celesta, Music box and Steel pan have truer overtones.
+- **Loudness balanced:** sustained instruments (flutes, bowls, theremin, jaw harp) no longer overpower struck ones.
+
+**Drone (19 presets)**
+- **New:** Aurora shimmer, Deep space, Singing bowls, Sunken cathedral and Ocean breath.
+- **Cut:** Pulsing tremolo, Hollow PWM and Pad + sample layer.
+- Shimmer and Air now sit above the filter, so a dark drone can still have a bright halo. Shimmer gained fifths and a higher octave. Tanpura is louder; Cello section sits an octave higher.
+
+**Scenes (37)**
+- **New:** Felt piano highway, Cymatic chimes, Stained glass choir, Torus knot dulcimer, String art harp, Ridgeline plucks, Northern lights and Tidal harmonograph.
+- **Cut:** Chip polygons, Snake bells and Metronome flutes.
+- Several scenes now use a matching drone preset.
+
 ## v0.7.0 — sample editor
 
 - **Sample editor** for your own instrument samples: a waveform with draggable trim handles (and exact start/end times), fade in and fade out, reverse, loop with crossfade, gain, fine tune, and *Follow notes* on/off.

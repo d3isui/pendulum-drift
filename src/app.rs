@@ -129,6 +129,17 @@ pub struct PendulumApp {
     pub(crate) last_pointer: Option<egui::Pos2>,
     pub(crate) applied_scale: f32,
     pub(crate) fps: f32,
+    pub(crate) gallery: Option<Gallery>,
+}
+
+/// Developer tool: steps through visuals or scenes at fixed points in the cycle and saves a
+/// screenshot of each (PENDULUM_DRIFT_GALLERY=dir). Used to review and document the visuals.
+pub(crate) struct Gallery {
+    pub dir: PathBuf,
+    pub items: Vec<(String, Params, f64)>,
+    pub idx: usize,
+    pub frame: u32,
+    pub pending: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 pub(crate) fn config_dir() -> PathBuf {
@@ -250,6 +261,7 @@ impl PendulumApp {
             last_pointer: None,
             applied_scale: 0.0,
             fps: 60.0,
+            gallery: None,
         };
         if let Some(i) = std::env::var("PENDULUM_DRIFT_VISUAL").ok().and_then(|v| v.parse::<usize>().ok()) {
             app.params.visual = VisualPreset::ALL[i % VisualPreset::ALL.len()];
@@ -258,6 +270,47 @@ impl PendulumApp {
             app.show_panel = false;
             app.params.show_intro = false;
             app.params.show_watermark = false;
+        }
+        if let Some(dir) = std::env::var_os("PENDULUM_DRIFT_GALLERY") {
+            let us: Vec<f64> = std::env::var("PENDULUM_DRIFT_GALLERY_U")
+                .unwrap_or_else(|_| "0.31".into())
+                .split(',')
+                .filter_map(|v| v.trim().parse().ok())
+                .collect();
+            let only: Option<Vec<usize>> = std::env::var("PENDULUM_DRIFT_GALLERY_ONLY")
+                .ok()
+                .map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect());
+            let mut items = Vec::new();
+            if std::env::var_os("PENDULUM_DRIFT_GALLERY_SCENES").is_some() {
+                for (k, (name, p)) in app.scenes.iter().enumerate() {
+                    if only.as_ref().is_some_and(|o| !o.contains(&k)) {
+                        continue;
+                    }
+                    for (j, u) in us.iter().enumerate() {
+                        items.push((format!("{k:02}_{j}_{}", name.replace(' ', "_")), p.clone(), *u));
+                    }
+                }
+            } else {
+                for (k, v) in VisualPreset::ALL.iter().enumerate() {
+                    if only.as_ref().is_some_and(|o| !o.contains(&k)) {
+                        continue;
+                    }
+                    for (j, u) in us.iter().enumerate() {
+                        let mut p = app.params.clone();
+                        p.visual = *v;
+                        items.push((format!("{k:02}_{j}"), p, *u));
+                    }
+                }
+            }
+            for it in items.iter_mut() {
+                it.1.show_intro = false;
+                it.1.show_watermark = false;
+            }
+            let dir = PathBuf::from(dir);
+            let _ = std::fs::create_dir_all(&dir);
+            app.show_panel = false;
+            app.last_pointer_move = -100.0;
+            app.gallery = Some(Gallery { dir, items, idx: 0, frame: 0, pending: Default::default() });
         }
         app.instr_cat = app.params.instrument.category();
         app.started_at = app.shared.now();

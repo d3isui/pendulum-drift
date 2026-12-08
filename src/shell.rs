@@ -38,9 +38,12 @@ impl eframe::App for PendulumApp {
             }
         }
         self.update_clock();
+        if self.gallery_step(&ctx) {
+            return;
+        }
 
         let now = self.shared.now();
-        if let Some(p) = ctx.input(|i| i.pointer.hover_pos()) {
+        if let Some(p) = ctx.input(|i| i.pointer.hover_pos()).filter(|_| self.gallery.is_none()) {
             if self.last_pointer.map(|q| (q - p).length() > 2.0).unwrap_or(true) {
                 self.last_pointer_move = now;
             }
@@ -68,6 +71,42 @@ impl eframe::App for PendulumApp {
 }
 
 impl PendulumApp {
+    /// Advances the screenshot gallery (developer tool). Returns true once it has finished.
+    fn gallery_step(&mut self, ctx: &egui::Context) -> bool {
+        use std::sync::atomic::Ordering;
+        let Some(g) = self.gallery.as_mut() else { return false };
+        if g.idx >= g.items.len() {
+            if g.pending.load(Ordering::SeqCst) == 0 {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            ctx.request_repaint();
+            return true;
+        }
+        let (name, p, u) = g.items[g.idx].clone();
+        self.params = p;
+        self.u_vis = u;
+        if g.frame == 2 {
+            let path = g.dir.join(format!("{name}.ppm"));
+            let pending = g.pending.clone();
+            pending.fetch_add(1, Ordering::SeqCst);
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
+                let mut out = format!("P6\n{} {}\n255\n", img.size[0], img.size[1]).into_bytes();
+                out.reserve(img.pixels.len() * 3);
+                for px in &img.pixels {
+                    out.extend_from_slice(&[px.r(), px.g(), px.b()]);
+                }
+                let _ = std::fs::write(&path, out);
+                pending.fetch_sub(1, Ordering::SeqCst);
+            })));
+        }
+        g.frame += 1;
+        if g.frame >= 5 {
+            g.frame = 0;
+            g.idx += 1;
+        }
+        false
+    }
+
     // ------------------------------------------------------------------ canvas
     fn canvas(&mut self, ui: &mut Ui, ctx: &egui::Context, full: Rect, scene: Rect) {
         let painter = ctx.layer_painter(LayerId::background());

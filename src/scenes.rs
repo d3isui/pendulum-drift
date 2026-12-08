@@ -3,6 +3,15 @@
 use crate::engine::Engine;
 use crate::params::*;
 
+/// Applies a factory drone preset by name and switches the drone on.
+fn with_drone(mut p: Params, name: &str) -> Params {
+    if let Some((_, f)) = drone_presets().into_iter().find(|(n, _)| *n == name) {
+        f(&mut p);
+        p.drone_on = true;
+    }
+    p
+}
+
 fn with_instrument(mut p: Params, k: InstrumentKind) -> Params {
     p.instrument = k;
     let e = Engine::default_envelope(k);
@@ -48,6 +57,139 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.trail = 0.35;
     v.push(("Lucid arcs", p));
 
+    // ---- showcases for the 0.8 visuals, instruments and drones
+    let mut p = with_instrument(d(), InstrumentKind::FeltPiano);
+    p.pendulums = 20;
+    p.base_swings = 24;
+    p.tempo = 5.0;
+    p.visual = VisualPreset::NoteHighway;
+    p.palette = Palette::Twilight;
+    p.background = Background::Starfield;
+    p.scale = ScaleKind::PentatonicMajor;
+    p.root = 3;
+    p.octave = 3;
+    p.trigger = TriggerMode::RightWall;
+    p.reverb_mix = 0.5;
+    p.reverb_size = 0.9;
+    p.sparkles = 0.5;
+    p.trail = 0.0;
+    p = with_drone(p, "String ensemble");
+    v.push(("Felt piano highway", p));
+
+    let mut p = with_instrument(d(), InstrumentKind::Tingsha);
+    p.pendulums = 12;
+    p.base_swings = 12;
+    p.tempo = 3.0;
+    p.visual = VisualPreset::Cymatics;
+    p.palette = Palette::Ice;
+    p.background = Background::Deep;
+    p.scale = ScaleKind::Hirajoshi;
+    p.root = 2;
+    p.octave = 4;
+    p.reverb_mix = 0.6;
+    p.reverb_size = 0.93;
+    p.sparkles = 0.2;
+    p.shockwaves = 0.5;
+    p = with_drone(p, "Singing bowls");
+    v.push(("Cymatic chimes", p));
+
+    let mut p = with_instrument(d(), InstrumentKind::Choir);
+    p.pendulums = 24;
+    p.base_swings = 20;
+    p.tempo = 3.5;
+    p.visual = VisualPreset::StainedGlass;
+    p.palette = Palette::Twilight;
+    p.background = Background::Deep;
+    p.scale = ScaleKind::Dorian;
+    p.root = 2;
+    p.octave = 3;
+    p.trigger = TriggerMode::LeftWall;
+    p.reverb_mix = 0.6;
+    p.reverb_size = 0.95;
+    p.flash = 0.85;
+    p.sparkles = 0.15;
+    p = with_drone(p, "Sunken cathedral");
+    v.push(("Stained glass choir", p));
+
+    let mut p = with_instrument(d(), InstrumentKind::Dulcimer);
+    p.pendulums = 24;
+    p.base_swings = 30;
+    p.tempo = 6.0;
+    p.visual = VisualPreset::TorusKnot;
+    p.palette = Palette::Cosmic;
+    p.background = Background::Starfield;
+    p.scale = ScaleKind::Lydian;
+    p.root = 7;
+    p.octave = 3;
+    p.trail = 0.5;
+    p.trail_style = TrailStyle::Comet;
+    p.reverb_mix = 0.5;
+    p = with_drone(p, "Deep space");
+    v.push(("Torus knot dulcimer", p));
+
+    let mut p = with_instrument(d(), InstrumentKind::Harp);
+    p.pendulums = 36;
+    p.base_swings = 36;
+    p.tempo = 5.0;
+    p.visual = VisualPreset::StringArt;
+    p.palette = Palette::Gold;
+    p.background = Background::Deep;
+    p.scale = ScaleKind::PentatonicMajor;
+    p.root = 0;
+    p.octave = 3;
+    p.trigger = TriggerMode::RightWall;
+    p.trail = 0.15;
+    p.ball_size = 0.7;
+    p.max_voices = 128;
+    p = with_drone(p, "Cello section");
+    v.push(("String art harp", p));
+
+    let mut p = with_instrument(d(), InstrumentKind::AnalogPluck);
+    p.pendulums = 16;
+    p.base_swings = 16;
+    p.tempo = 5.0;
+    p.visual = VisualPreset::Ridgelines;
+    p.palette = Palette::Vapor;
+    p.scale = ScaleKind::NaturalMinor;
+    p.root = 9;
+    p.octave = 3;
+    p.delay_mix = 0.3;
+    p.delay_time = 375.0;
+    p.delay_feedback = 0.5;
+    p = with_drone(p, "Supersaw sunrise");
+    v.push(("Ridgeline plucks", p));
+
+    let mut p = with_instrument(d(), InstrumentKind::Celesta);
+    p.pendulums = 18;
+    p.base_swings = 18;
+    p.tempo = 3.0;
+    p.visual = VisualPreset::AuroraCurtains;
+    p.palette = Palette::Aurora;
+    p.background = Background::Starfield;
+    p.scale = ScaleKind::Lydian;
+    p.root = 5;
+    p.octave = 4;
+    p.reverb_mix = 0.55;
+    p.reverb_size = 0.92;
+    p = with_drone(p, "Aurora shimmer");
+    v.push(("Northern lights", p));
+
+    let mut p = with_instrument(d(), InstrumentKind::Handpan);
+    p.pendulums = 9;
+    p.base_swings = 9;
+    p.tempo = 3.0;
+    p.visual = VisualPreset::Harmonograph;
+    p.palette = Palette::Ocean;
+    p.background = Background::Radial;
+    p.scale = ScaleKind::Dorian;
+    p.root = 2;
+    p.octave = 3;
+    p.trail = 1.0;
+    p.trail_style = TrailStyle::Ribbon;
+    p.reverb_mix = 0.5;
+    p = with_drone(p, "Ocean breath");
+    v.push(("Tidal harmonograph", p));
+
     let mut p = with_instrument(d(), InstrumentKind::Crystal);
     p.pendulums = 12;
     p.base_swings = 16;
@@ -62,6 +204,7 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.drone_chord = DroneChord::ScaleTriad;
     p.reverb_size = 0.92;
     p.reverb_mix = 0.55;
+    p = with_drone(p, "Glass halo");
     v.push(("Glass garden", p));
 
     let mut p = with_instrument(d(), InstrumentKind::SingingBowl);
@@ -78,13 +221,14 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.reverb_size = 0.95;
     p.reverb_mix = 0.6;
     p.delay_mix = 0.1;
+    p = with_drone(p, "Singing bowls");
     v.push(("Temple bowls", p));
 
     let mut p = with_instrument(d(), InstrumentKind::MusicBox);
     p.pendulums = 18;
     p.base_swings = 20;
     p.tempo = 5.0;
-    p.visual = VisualPreset::NoteRain;
+    p.visual = VisualPreset::NoteHighway;
     p.palette = Palette::Ocean;
     p.scale = ScaleKind::PentatonicMinor;
     p.root = 4;
@@ -98,7 +242,7 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.pendulums = 24;
     p.base_swings = 24;
     p.tempo = 6.0;
-    p.visual = VisualPreset::Clockwork;
+    p.visual = VisualPreset::Metronomes;
     p.palette = Palette::Moonlight;
     p.scale = ScaleKind::Dorian;
     p.root = 2;
@@ -120,6 +264,7 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.trail = 0.85;
     p.ball_size = 0.8;
     p.max_voices = 128;
+    p = with_drone(p, "Deep space");
     v.push(("Galaxy harp", p));
 
     let mut p = with_instrument(d(), InstrumentKind::Handpan);
@@ -179,46 +324,6 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.drone_on = false;
     v.push(("Bouncing marimba", p));
 
-    let mut p = with_instrument(d(), InstrumentKind::ChipPulse);
-    p.pendulums = 12;
-    p.base_swings = 12;
-    p.tempo = 4.0;
-    p.visual = VisualPreset::PolygonPaths;
-    p.polygon_sides = 5;
-    p.palette = Palette::Neon;
-    p.scale = ScaleKind::WholeTone;
-    p.root = 0;
-    p.octave = 4;
-    p.trail = 0.3;
-    p.delay_mix = 0.3;
-    p.drone_timbre = DroneTimbre::Organ;
-    v.push(("Chip polygons", p));
-
-    let mut p = with_instrument(d(), InstrumentKind::SoftFlute);
-    p.pendulums = 14;
-    p.base_swings = 14;
-    p.tempo = 3.5;
-    p.visual = VisualPreset::Metronomes;
-    p.palette = Palette::Forest;
-    p.scale = ScaleKind::Egyptian;
-    p.root = 2;
-    p.octave = 4;
-    p.trigger = TriggerMode::Center;
-    p.probability = 0.8;
-    v.push(("Metronome flutes", p));
-
-    let mut p = with_instrument(d(), InstrumentKind::SineBell);
-    p.pendulums = 20;
-    p.base_swings = 25;
-    p.tempo = 5.0;
-    p.visual = VisualPreset::TopDownSnake;
-    p.palette = Palette::Moonlight;
-    p.scale = ScaleKind::Major;
-    p.root = 0;
-    p.octave = 4;
-    p.trail = 0.3;
-    v.push(("Snake bells", p));
-
     let mut p = with_instrument(d(), InstrumentKind::Vibraphone);
     p.pendulums = 10;
     p.base_swings = 12;
@@ -258,9 +363,10 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.trail = 0.55;
     p.sparkles = 0.5;
     p.auto_rotate = 2.0;
+    p = with_drone(p, "Aurora shimmer");
     v.push(("Crystal globe", p));
 
-    let mut p = with_instrument(d(), InstrumentKind::ChipPulse);
+    let mut p = with_instrument(d(), InstrumentKind::AnalogPluck);
     p.pendulums = 20;
     p.base_swings = 16;
     p.tempo = 5.0;
@@ -276,6 +382,9 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.trail = 0.5;
     p.shape_spin = 0.5;
     p.delay_mix = 0.3;
+    p.delay_mix = 0.28;
+    p.delay_time = 380.0;
+    p = with_drone(p, "Supersaw sunrise");
     v.push(("Synthwave tunnel", p));
 
     let mut p = with_instrument(d(), InstrumentKind::Harp);
@@ -291,6 +400,7 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.trail = 0.0;
     p.sparkles = 0.6;
     p.sparkle_gravity = -0.4;
+    p = with_drone(p, "String ensemble");
     v.push(("Aurora strings", p));
 
     let mut p = with_instrument(d(), InstrumentKind::MusicBox);
@@ -311,6 +421,7 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.sparkle_gravity = -0.6;
     p.connections = Connections::Constellation;
     p.connection_amount = 0.3;
+    p = with_drone(p, "Night wind");
     v.push(("Firefly meadow", p));
 
     let mut p = with_instrument(d(), InstrumentKind::SineBell);
@@ -408,6 +519,7 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.trail = 0.0;
     p.sparkles = 0.5;
     p.drone_timbre = DroneTimbre::Pure;
+    p = with_drone(p, "Night wind");
     v.push(("Porch wind chimes", p));
 
     let mut p = with_instrument(d(), InstrumentKind::BallBearing);
@@ -444,7 +556,7 @@ pub fn scenes() -> Vec<(&'static str, Params)> {
     p.pendulums = 14;
     p.base_swings = 12;
     p.tempo = 6.0;
-    p.visual = VisualPreset::Metronomes;
+    p.visual = VisualPreset::NoteHighway;
     p.palette = Palette::Candy;
     p.background = Background::Radial;
     p.scale = ScaleKind::PentatonicMinor;
@@ -619,6 +731,52 @@ mod tests {
             assert!(peak <= 1.0);
         }
     }
+
+    #[test]
+    fn every_drone_preset_sounds_and_stays_clean() {
+        for (name, f) in drone_presets() {
+            let mut p = Params::default();
+            f(&mut p);
+            p.drone_on = true;
+            p.voice_volume = 0.0;
+            p.drone_fade = 0.2;
+            let needs_sample = p.drone_timbre == DroneTimbre::Sample;
+            let mut e = Engine::new(48_000.0, p);
+            let mut buf = vec![0.0f32; 1024 * 2];
+            let mut peak = 0.0f32;
+            for _ in 0..140 {
+                e.process_interleaved(&mut buf, 2);
+                for s in &buf {
+                    assert!(s.is_finite(), "{name}");
+                    peak = peak.max(s.abs());
+                }
+            }
+            assert!(peak <= 1.0, "{name} clips");
+            assert!(needs_sample || peak > 0.003, "{name} is silent ({peak})");
+        }
+    }
+
+    #[test]
+    fn presets_saved_with_retired_names_still_load() {
+        let old = [
+            ("NoteRain", VisualPreset::BouncingBalls),
+            ("Clockwork", VisualPreset::Metronomes),
+            ("PolygonPaths", VisualPreset::Orbits),
+        ];
+        for (name, now) in old {
+            let p: Params = serde_json::from_str(&format!(r#"{{"visual":"{name}"}}"#)).unwrap();
+            assert_eq!(p.visual, now);
+        }
+        let old = [
+            ("ToyPiano", InstrumentKind::MusicBox),
+            ("TinCan", InstrumentKind::Cowbell),
+            ("Guiro", InstrumentKind::Woodblock),
+        ];
+        for (name, now) in old {
+            let p: Params = serde_json::from_str(&format!(r#"{{"instrument":"{name}"}}"#)).unwrap();
+            assert_eq!(p.instrument, now);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- drone presets
@@ -731,7 +889,7 @@ pub fn drone_presets() -> Vec<(&'static str, DronePresetFn)> {
             p.drone_character = 0.7;
             p.drone_chord = DroneChord::Add9;
             p.drone_octave = 3;
-            p.drone_shimmer = 0.4;
+            p.drone_shimmer = 0.6;
             p.drone_tone = 0.7;
             p.drone_tremolo = 0.1;
             p.drone_tremolo_rate = 0.15;
@@ -758,13 +916,15 @@ pub fn drone_presets() -> Vec<(&'static str, DronePresetFn)> {
             reset_drone(p);
             p.drone_timbre = DroneTimbre::Bowed;
             p.drone_character = 0.5;
-            p.drone_chord = DroneChord::Fifth;
-            p.drone_octave = 1;
-            p.drone_unison = 1;
-            p.drone_tone = 0.5;
+            p.drone_chord = DroneChord::Open;
+            p.drone_octave = 2;
+            p.drone_unison = 2;
+            p.drone_detune = 5.0;
+            p.drone_tone = 0.55;
             p.drone_chorus = 0.35;
             p.drone_reverb = 0.7;
-            p.drone_sub = 0.1;
+            p.drone_sub = 0.25;
+            p.drone_pitch_drift = 6.0;
         }),
         ("FM shimmer pad", |p| {
             reset_drone(p);
@@ -789,18 +949,6 @@ pub fn drone_presets() -> Vec<(&'static str, DronePresetFn)> {
             p.drone_sync_swell = 0.9;
             p.drone_drive = 0.2;
         }),
-        ("Hollow PWM", |p| {
-            reset_drone(p);
-            p.drone_timbre = DroneTimbre::Hollow;
-            p.drone_character = 0.6;
-            p.drone_unison = 3;
-            p.drone_chord = DroneChord::Minor;
-            p.drone_tone = 0.4;
-            p.drone_resonance = 0.4;
-            p.drone_motion = 0.5;
-            p.drone_motion_rate = 0.08;
-            p.drone_lfo_shape = LfoShape::Triangle;
-        }),
         ("String ensemble", |p| {
             reset_drone(p);
             p.drone_timbre = DroneTimbre::Strings;
@@ -820,15 +968,6 @@ pub fn drone_presets() -> Vec<(&'static str, DronePresetFn)> {
             p.drone_glide = 6.0;
             p.drone_tone = 0.45;
         }),
-        ("Pulsing tremolo", |p| {
-            reset_drone(p);
-            p.drone_timbre = DroneTimbre::Pure;
-            p.drone_chord = DroneChord::Octaves;
-            p.drone_tremolo = 0.6;
-            p.drone_tremolo_rate = 3.0;
-            p.drone_pan_drift = 0.5;
-            p.drone_pan_rate = 0.4;
-        }),
         ("Dark dub", |p| {
             reset_drone(p);
             p.drone_chord = DroneChord::Root;
@@ -841,6 +980,109 @@ pub fn drone_presets() -> Vec<(&'static str, DronePresetFn)> {
             p.drone_lfo_shape = LfoShape::Steps;
             p.drone_motion = 0.6;
             p.drone_motion_rate = 0.25;
+        }),
+        ("Aurora shimmer", |p| {
+            reset_drone(p);
+            p.drone_timbre = DroneTimbre::Glass;
+            p.drone_character = 0.55;
+            p.drone_chord = DroneChord::Maj7;
+            p.drone_voicing = DroneVoicing::Open;
+            p.drone_octave = 3;
+            p.drone_unison = 2;
+            p.drone_detune = 7.0;
+            p.drone_shimmer = 0.85;
+            p.drone_air = 0.18;
+            p.drone_air_tone = 0.85;
+            p.drone_tone = 0.6;
+            p.drone_lfo_shape = LfoShape::Drift;
+            p.drone_motion = 0.55;
+            p.drone_motion_rate = 0.03;
+            p.drone_pan_drift = 0.5;
+            p.drone_pan_rate = 0.02;
+            p.drone_chorus = 0.6;
+            p.drone_sync_swell = 0.85;
+            p.drone_sub = 0.15;
+            p.drone_reverb = 0.9;
+        }),
+        ("Deep space", |p| {
+            reset_drone(p);
+            p.drone_timbre = DroneTimbre::Pure;
+            p.drone_chord = DroneChord::Stack;
+            p.drone_voicing = DroneVoicing::Wide;
+            p.drone_octave = 1;
+            p.drone_unison = 2;
+            p.drone_detune = 5.0;
+            p.drone_tone = 0.42;
+            p.drone_sub = 0.45;
+            p.drone_shimmer = 0.25;
+            p.drone_air = 0.2;
+            p.drone_air_tone = 0.15;
+            p.drone_pitch_drift = 12.0;
+            p.drone_lfo_shape = LfoShape::Drift;
+            p.drone_motion = 0.7;
+            p.drone_motion_rate = 0.015;
+            p.drone_pan_drift = 0.7;
+            p.drone_pan_rate = 0.012;
+            p.drone_chorus = 0.45;
+            p.drone_reverb = 1.0;
+            p.drone_fade = 10.0;
+        }),
+        ("Singing bowls", |p| {
+            reset_drone(p);
+            p.drone_timbre = DroneTimbre::Pure;
+            p.drone_chord = DroneChord::Open;
+            p.drone_octave = 3;
+            p.drone_unison = 2;
+            p.drone_detune = 3.5; // two bowls a hair apart: a slow, living beat
+            p.drone_tone = 0.6;
+            p.drone_shimmer = 0.55;
+            p.drone_tremolo = 0.12;
+            p.drone_tremolo_rate = 0.35;
+            p.drone_motion = 0.15;
+            p.drone_sub = 0.12;
+            p.drone_chorus = 0.2;
+            p.drone_reverb = 0.85;
+            p.drone_sync_swell = 0.4;
+        }),
+        ("Sunken cathedral", |p| {
+            reset_drone(p);
+            p.drone_timbre = DroneTimbre::Organ;
+            p.drone_character = 0.6;
+            p.drone_chord = DroneChord::ScaleTriad;
+            p.drone_voicing = DroneVoicing::Open;
+            p.drone_octave = 2;
+            p.drone_progression = DroneProgression::Pedal;
+            p.drone_change = DroneChange::EveryCycle;
+            p.drone_glide = 9.0;
+            p.drone_tone = 0.42;
+            p.drone_sub = 0.25;
+            p.drone_shimmer = 0.2;
+            p.drone_air = 0.08;
+            p.drone_air_tone = 0.3;
+            p.drone_chorus = 0.35;
+            p.drone_motion = 0.25;
+            p.drone_motion_rate = 0.02;
+            p.drone_reverb = 1.0;
+            p.drone_fade = 9.0;
+        }),
+        ("Ocean breath", |p| {
+            reset_drone(p);
+            p.drone_timbre = DroneTimbre::Wind;
+            p.drone_character = 0.25;
+            p.drone_chord = DroneChord::Fifth;
+            p.drone_octave = 2;
+            p.drone_tone = 0.5;
+            p.drone_air = 0.75;
+            p.drone_air_tone = 0.4;
+            p.drone_lfo_shape = LfoShape::Sine; // one wave about every twelve seconds
+            p.drone_motion = 0.9;
+            p.drone_motion_rate = 0.085;
+            p.drone_tremolo = 0.5;
+            p.drone_tremolo_rate = 0.085;
+            p.drone_pan_drift = 0.6;
+            p.drone_pan_rate = 0.03;
+            p.drone_sub = 0.1;
+            p.drone_reverb = 0.8;
         }),
         ("Granular cloud (your sample)", |p| {
             reset_drone(p);
@@ -864,13 +1106,6 @@ pub fn drone_presets() -> Vec<(&'static str, DronePresetFn)> {
             p.drone_loop_xfade = 0.5;
             p.drone_tone = 0.75;
             p.drone_sub = 0.0;
-        }),
-        ("Pad + sample layer", |p| {
-            reset_drone(p);
-            p.drone_sample_layer = 0.6;
-            p.drone_sample_mode = SampleDroneMode::Granular;
-            p.drone_grain_density = 16.0;
-            p.drone_tone = 0.5;
         }),
     ]
 }

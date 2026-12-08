@@ -106,15 +106,16 @@ Every change is heard and seen immediately, and your settings are remembered the
 
 ### Scenes
 
-Thirty-two finished combinations of motion, instrument, drone and visuals. Each tile is a live preview.
+Thirty-seven finished combinations of motion, instrument, drone and visuals. Each tile is a live preview.
 Click one to load it; it starts from unison so you hear it come apart from the beginning.
 
 A few to start with:
 
 - **Classic pendulum wave:** the famous demonstration: 15 pendulums on a 3D frame, realigning every minute.
-- **Crystal globe**, **Galaxy harp**, **Aurora strings:** big, slow and spacious.
+- **Stained glass choir**, **Cymatic chimes**, **Northern lights:** slow, spacious and made for watching.
+- **Felt piano highway**, **String art harp**, **Torus knot dulcimer:** you can see the pattern of the music as well as hear it.
 - **Porch wind chimes**, **Ball bearings on steel**, **Bottle choir**, **PVC pipe band:** found-sound instruments.
-- **Synthwave tunnel**, **Neon equalizer:** brighter and more energetic.
+- **Synthwave tunnel**, **Ridgeline plucks**, **Neon equalizer:** brighter and more energetic.
 
 Loading a scene keeps your Settings (interface size, Calm mode and so on).
 
@@ -213,14 +214,14 @@ The top row of chips picks a family, and the box below lists its instruments:
 
 | Family | Instruments |
 |---|---|
-| Keys & mallets | sine bell, kalimba, marimba, vibraphone, glockenspiel, electric piano, celesta, toy piano, music box |
-| Bells & metal | wind chimes, tubular bell, church bell, gong, gamelan bonang, crotales, cowbell, tin can, steel pan, handpan, steel tongue drum, singing bowl |
+| Keys & mallets | felt piano, sine bell, kalimba, marimba, vibraphone, glockenspiel, electric piano, celesta, music box |
+| Bells & metal | wind chimes, tubular bell, church bell, gong, gamelan bonang, crotales, tingsha chimes, cowbell, steel pan, handpan, steel tongue drum, singing bowl |
 | Glass | crystal glass, bottle tapped with a spoon, ice cubes in a glass, rubbed wine glass |
-| Wood & pipes | PVC pipe slap, boomwhacker, bamboo chimes, woodblock, slit log drum, guiro |
+| Wood & pipes | PVC pipe slap, boomwhacker, bamboo chimes, woodblock, slit log drum |
 | Bouncing & rattling | ball bearing on steel, marble in a glass bowl, ping-pong ball, spinning coin, water drop |
-| Blown & bowed | blown glass bottle, ocarina, pan flute, soft flute, aeolian wind pipe, bowed singing bowl, musical saw, waterphone |
-| Plucked & twangy | harp, koto, pizzicato, rubber band, ruler twanged on a desk, jaw harp |
-| Synth | soft pad, chip pulse, theremin |
+| Sung, blown & bowed | choir voices, blown glass bottle, ocarina, pan flute, soft flute, aeolian wind pipe, bowed singing bowl, musical saw, waterphone |
+| Strings & twangs | harp, hammered dulcimer, koto, pizzicato, rubber band, ruler twanged on a desk, jaw harp |
+| Synth | soft pad, analog pluck, chip pulse, theremin |
 | Your sample | any audio file you load (see below) |
 
 The **‹ ›** arrows step through every instrument in turn, and the line beside them shows what's playing.
@@ -322,7 +323,7 @@ The drone is a sustained chord underneath the pendulums. It has its own source, 
 ### Drone
 
 - The **switch** in the card header turns the drone on and off. It fades in and out rather than cutting.
-- **Choose a drone preset…** offers 17 ready-made drones: Warm analog bed, Cathedral organ, Tanpura (Sa-Pa), Ghost choir, Glass halo, Night wind, Cello section, FM shimmer pad, Supersaw sunrise, Hollow PWM, String ensemble, Drifting progression, Pulsing tremolo, Dark dub, Granular cloud, Frozen loop, and Pad + sample layer.
+- **Choose a drone preset…** offers 19 ready-made drones: Warm analog bed, Cathedral organ, Tanpura (Sa-Pa), Ghost choir, Glass halo, Night wind, Cello section, FM shimmer pad, Supersaw sunrise, String ensemble, Drifting progression, Dark dub, Aurora shimmer, Deep space, Singing bowls, Sunken cathedral, Ocean breath, and two that use your own sample (Granular cloud and Frozen loop).
 - **Level** is the drone's volume. **Fade** is how long it takes to fade in or out. **Reverb** sends the drone to the reverb (50% is the same amount as the notes).
 
 ### Source
@@ -374,8 +375,8 @@ What makes the sound. Choose from **Warm saws**, **Pure sines**, **Organ**, **Sh
 | Knob | What it does |
 |---|---|
 | **Sub** | A sine an octave below, for weight. |
-| **Shimmer** | Octaves above every chord tone, for sparkle. |
-| **Air** and **Air tone** | Breathy noise, and how bright it is. |
+| **Shimmer** | A bright halo of octaves and fifths above every chord tone. It sits above the filter, so even a dark drone can sparkle. |
+| **Air** and **Air tone** | Breathy noise, and how bright it is. Like Shimmer, it sits above the filter. |
 | **Drive** | Warm saturation. |
 | **Chorus** | Thickens and widens. |
 | **Duck** | Dips the drone each time a pendulum note plays, so the notes stand out. |
@@ -415,33 +416,36 @@ If another source is selected, **Layer** blends the sample underneath it, and **
 
 ### Visual
 
-28 ways to show the pendulums. Every tile is a live preview with your current colors. `←` and `→` step through them.
+30 ways to show the pendulums. Every tile is a live preview with your current colors. `←` and `→` step through them.
 
 | Visual | What you see |
 |---|---|
 | Nested pendulums | Pendulums hanging from one pivot, longest outside. |
-| Pendulum row (3D) | A real pendulum-wave machine: frame, strings of different lengths, floor and reflections. |
+| Pendulum row (3D) | A real pendulum-wave machine: frame, strings of different lengths, floor and reflections. The camera sways gently. |
 | Top-down snake | Looking down on the row; the bobs form a moving snake. |
+| Metronomes | A grid of metronomes, each with its weight on a swinging arm. |
 | Concentric arcs | Each pendulum swings along its own arc. |
 | Orbits, Galaxy, Atom orbits | Pendulums become planets, stars or electrons circling a center. |
-| Bouncing balls | Balls bouncing on a floor. |
-| Note rain | Notes fall in lanes and splash when they play. |
-| Ripples | Each hit drops a stone into still water. |
-| Flower pulse | One petal per pendulum, growing and shrinking with its swing. |
-| Lissajous rings, Spirograph, Harmonograph | Pendulums trace looping figures, like the drawing machines. |
-| Double helix | Two strands twisting around each other. |
-| Polygon paths, Mandala | Balls travel around polygons or a symmetric mandala. |
-| Metronomes | A grid of metronomes, each with its weight on a swinging arm. |
-| Ribbon wave | A ribbon threaded through all the balls. |
-| Clockwork hands | Clock hands sweeping their own dials. |
-| Plucked strings | Strings that vibrate when they're hit. |
-| Tunnel (3D) | Flying through a tunnel of rings. |
 | Globe (3D) | Balls orbiting a glass globe. |
-| Equalizer bars | A spectrum-style bar for each pendulum. |
-| Sunburst | Rays shooting out from a center. |
-| Fireflies | Fireflies that glow when they sing. |
+| Torus knot (3D) | Each pendulum circles the tube of a glass ring. In unison they form a flat hoop; as they drift, the hoop winds into a knot. |
+| Tunnel (3D) | Flying through a tunnel of rings. |
+| Lissajous rings, Spirograph, Harmonograph | Pendulums trace looping figures, like the drawing machines. |
+| String art | A thread from every peg to its pendulum on the rim. The threads form a star in unison, then bloom into hearts and many-pointed roses. |
+| Mandala | Mirrored arms of pendulums with lace between them, perfectly symmetric. *Sides / symmetry* sets the number of sectors. |
+| Flower pulse | One petal per pendulum, growing and shrinking with its swing. |
+| Sunburst | A sun whose rays stretch and shrink with each pendulum. |
+| Ribbon wave | A ribbon threaded through all the balls. |
+| Double helix (3D) | Each pendulum is a rung of a twisted ladder. It lies flat in unison and winds tighter as the pendulums drift. |
 | Ridgelines | Stacked mountain lines; each pendulum is a peak travelling along its ridge. |
 | Aurora curtains | The pendulums lift and lower a curtain of northern lights above a still lake. |
+| Cymatics | Every pendulum sends waves into a round pool. The bright lines are where the surface stands still: rings in unison, spirals and mazes in between. |
+| Ripples | A pond seen from the bank. Each pendulum is a drop that hops and lands with a ripple. |
+| Note highway (3D) | The music written out ahead of time: upcoming notes fly toward you and flash at the line. The next unison arrives as a wall of light. |
+| Bouncing balls | Balls bouncing on a glossy floor. |
+| Plucked strings | Strings that vibrate when they're hit. |
+| Equalizer bars | A spectrum-style bar for each pendulum. |
+| Stained glass | A round window where each pane belongs to one pendulum and lights up when it plays. The panes shear and reshape as the pendulums drift. |
+| Fireflies | Fireflies over a night meadow that glow when they sing. |
 
 <br clear="right">
 
@@ -503,7 +507,7 @@ The path each ball leaves behind: *Line*, *Ribbon*, *Comet*, *Beads*, *Rainbow* 
 | **Rotate** | Turns the whole picture. |
 | **Spin** | Keeps the picture turning slowly. Off in Calm mode. |
 | **Kaleidoscope** | Repeats the picture around the center, 2 to 12 times. **Mirror alternate copies** flips every other copy for a true kaleidoscope. |
-| **Sides / symmetry** | For *Polygon paths* and *Mandala* only: the number of sides. |
+| **Sides / symmetry** | For *Mandala* only: the number of mirrored sectors. |
 
 ### Display
 
@@ -524,7 +528,7 @@ The path each ball leaves behind: *Line*, *Ribbon*, *Comet*, *Beads*, *Rainbow* 
 | Control | What it does |
 |---|---|
 | **Interface size** | 90%, 100%, 115% or 130%. Useful on large or high-resolution screens. |
-| **Calm mode** | Softer hit flashes, no full-screen flash at unison, no light rays, and no camera spin or breathing. Recommended if you're sensitive to flashing light. |
+| **Calm mode** | Softer hit flashes, no full-screen flash at unison, no light rays, and no camera spin, sway or breathing. Recommended if you're sensitive to flashing light. |
 | **Launch intro** | The short logo animation when the app starts. |
 | **Logo in clean view** | A faint logo in the corner while the controls are hidden. |
 | **Stats overlay** | Frame rate, active voices and audio latency in the corner. |

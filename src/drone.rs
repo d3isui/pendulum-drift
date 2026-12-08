@@ -157,7 +157,7 @@ pub struct Drone {
     pan: Lfo,
     drift: Lfo,
     sub_phase: f32,
-    shim_phase: [[f32; 2]; MAX_TONES],
+    shim_phase: [[f32; 4]; MAX_TONES],
     chorus_l: Vec<f32>,
     chorus_r: Vec<f32>,
     chorus_w: usize,
@@ -209,7 +209,7 @@ impl Drone {
             pan: Lfo::new(0.5),
             drift: Lfo::new(0.1),
             sub_phase: 0.0,
-            shim_phase: [[0.0; 2]; MAX_TONES],
+            shim_phase: [[0.0; 4]; MAX_TONES],
             chorus_l: vec![0.0; chorus_len],
             chorus_r: vec![0.0; chorus_len],
             chorus_w: 0,
@@ -474,7 +474,7 @@ impl Drone {
             DroneTimbre::Glass => 1.1,
             DroneTimbre::FmBell => 0.9,
             DroneTimbre::Wind => 0.33,
-            DroneTimbre::Tanpura => 7.0,
+            DroneTimbre::Tanpura => 13.0,
             DroneTimbre::Bowed => 0.28,
             DroneTimbre::Sample => 0.0,
         };
@@ -719,31 +719,33 @@ impl Drone {
                 sl += v;
                 sr_ += v;
             }
+            // Shimmer and air sit above the filter: a dark drone can still have a bright halo.
+            let (mut hl, mut hr) = (0.0f32, 0.0f32);
             if p.drone_shimmer > 0.0 {
-                let amp = p.drone_shimmer * 0.22 / (self.n_tones.max(1) as f32).sqrt();
+                let amp = p.drone_shimmer * 0.9 / (self.n_tones.max(1) as f32).sqrt();
                 for k in 0..self.n_tones {
-                    for (j, mult) in [2.0f32, 4.0].iter().enumerate() {
+                    for (j, mult) in [2.0f32, 4.0, 3.0, 8.0].iter().enumerate() {
                         let ph = &mut self.shim_phase[k][j];
                         *ph += self.tones[k] * mult * 1.0007 / sr;
                         if *ph >= 1.0 {
                             *ph -= 1.0;
                         }
                         let tr = 0.5 + 0.5 * sin_cyc(table, (self.counter as f32 / sr) * (0.07 + 0.05 * (k + j) as f32) + k as f32 * 0.3);
-                        let v = sin_cyc(table, *ph) * amp * tr * if j == 0 { 1.0 } else { 0.5 };
+                        let v = sin_cyc(table, *ph) * amp * tr * [1.0, 0.5, 0.3, 0.22][j];
                         if (k + j) % 2 == 0 {
-                            sl += v;
-                            sr_ += v * 0.4;
+                            hl += v;
+                            hr += v * 0.4;
                         } else {
-                            sl += v * 0.4;
-                            sr_ += v;
+                            hl += v * 0.4;
+                            hr += v;
                         }
                     }
                 }
             }
             if p.drone_air > 0.0 {
-                let a = p.drone_air * 0.5;
-                sl += self.air_l.process3(self.rng.bipolar()).1 * a;
-                sr_ += self.air_r.process3(self.rng.bipolar()).1 * a;
+                let a = p.drone_air * 1.2;
+                hl += self.air_l.process3(self.rng.bipolar()).1 * a;
+                hr += self.air_r.process3(self.rng.bipolar()).1 * a;
             }
 
             // ---- drive
@@ -761,6 +763,10 @@ impl Drone {
                 FilterType::Highpass => (lh, rh),
                 FilterType::Notch => (ll + lh, rl + rh),
             };
+            // the halo follows the filter only loosely: it opens with the swell and the motion LFO
+            let halo = (0.55 + 0.45 * swell + 0.25 * mlfo * p.drone_motion).clamp(0.15, 1.3);
+            l += hl * halo;
+            r += hr * halo;
 
             // ---- tremolo, ducking, swell, pan drift
             let mut g = 1.0 - p.drone_tremolo * 0.5 * (1.0 + tlfo);

@@ -1077,7 +1077,7 @@ impl PendulumApp {
             if p.kaleidoscope > 1 {
                 toggle_row(ui, "Mirror alternate copies", &mut p.mirror, "");
             }
-            if matches!(p.visual, VisualPreset::PolygonPaths | VisualPreset::Mandala) {
+            if matches!(p.visual, VisualPreset::Mandala) {
                 let s = p.polygon_sides;
                 slider_row(ui, "Sides / symmetry", &mut p.polygon_sides, 3..=12, format!("{s}"), "");
             }
