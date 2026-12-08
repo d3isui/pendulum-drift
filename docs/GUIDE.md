@@ -12,7 +12,7 @@ If you only read one section, read [The idea](#the-idea) and [Getting around](#g
 5. [Sound](#sound): instruments, your own sample, tone, envelope, reverb, echo
 6. [Drone](#drone): sources, harmony, movement, layers, drone samples
 7. [Visuals](#visuals): presets, color, background, balls, trails, effects, camera
-8. [Settings](#settings): display, Calm mode, audio, keyboard
+8. [Settings](#settings): streamer mode, display, Calm mode, audio, keyboard
 9. [Keyboard and mouse](#keyboard-and-mouse)
 10. [Files, presets and the command line](#files-presets-and-the-command-line)
 11. [Recipes](#recipes)
@@ -521,7 +521,30 @@ The path each ball leaves behind: *Line*, *Ribbon*, *Comet*, *Beads*, *Rainbow* 
 
 ## Settings
 
-<img src="guide/settings.jpg" align="right" width="300" alt="Settings tab">
+<img src="guide/settings.jpg" align="right" width="300" alt="Streamer mode">
+
+### Streamer mode
+
+For long sessions, streams and installations: the look changes by itself every few minutes with a slow
+crossfade, while the music carries on untouched. Only visual settings change (visual, palette, background,
+balls, trails, effects and camera). The instrument, drone, scale, tempo and effects stay exactly as they are,
+so what you hear never jumps.
+
+| Control | What it does |
+|---|---|
+| **Switch** (card header) | Turns streamer mode on and off. The countdown starts fresh when you switch it on. |
+| **Change every** | Time between looks, from 1 minute to 2 hours. The chips jump to common values. The timer only runs while the music plays. |
+| **Next look from** | *Scene looks, in order* steps through the factory scenes' looks. *Scene looks, shuffled* plays them in a new random order each round with no repeats. *Your presets' looks* steps through your saved presets (or the factory scenes if you have none). *Next visual only* keeps your colors and effects and moves to the next visual. *Random looks* shuffles a fresh look every time. |
+| **Crossfade** | How long one look takes to melt into the next, from half a second to 30 seconds. |
+| **Wait for the next unison** | Holds each change until the pendulums realign, so the new look arrives on the musical high point. This can add up to one cycle to the wait. |
+| **Next look now** | Crossfades to the next look right away. `N` does the same, also when streamer mode is off. |
+
+While streamer mode is on, the transport bar shows *next look in m:ss* next to the unison countdown.
+For a clean picture, press `H`: the controls fade away, and in clean view the mouse pointer hides as well once the mouse rests.
+
+<br clear="right">
+
+<img src="guide/settings-2.jpg" align="right" width="300" alt="Display and audio">
 
 ### Display
 
@@ -543,7 +566,7 @@ The path each ball leaves behind: *Line*, *Ribbon*, *Comet*, *Beads*, *Rainbow* 
 
 <br clear="right">
 
-<img src="guide/settings-2.jpg" align="right" width="300" alt="Keyboard and About">
+<img src="guide/settings-3.jpg" align="right" width="300" alt="Keyboard and About">
 
 ### Keyboard
 
@@ -570,6 +593,7 @@ The app version and a link to the project page. Clicking the logo at the top of 
 | `P` | Next palette |
 | `B` | Next background |
 | `L` | Shuffle the look |
+| `N` | Next look (crossfades like streamer mode) |
 | `Tab` | Move between controls |
 | Arrow keys on a focused knob | Adjust it (`Shift` for fine steps, `PageUp`/`PageDown` for big steps) |
 
@@ -632,6 +656,8 @@ and set Collisions to *Left wall*. Use Note order *Shuffled* and lower **Chance*
 set **Low cut** around 120 Hz, and raise **Spray** and **Density**.
 
 **Always something new.** On Visuals → Display, set *At each unison* to *Shuffle whole look*. Every cycle gets a fresh look while the music carries on.
+
+**An all-night stream.** Pick a scene you like the sound of. In Settings, turn on **Streamer mode**, set **Change every** to 15 minutes and **Next look from** to *Scene looks, shuffled*, and turn on **Wait for the next unison**. Press `F` for fullscreen and `H` for clean view. The music stays the same all night while the picture keeps changing.
 
 **Share an excerpt.** On Scenes → Export audio, press **One cycle**, then **Export WAV…**.
 

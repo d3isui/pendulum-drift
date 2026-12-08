@@ -757,6 +757,34 @@ mod tests {
     }
 
     #[test]
+    fn swapping_the_look_never_changes_the_sound() {
+        let render = |p: &Params| -> Vec<f32> {
+            let mut e = Engine::new(48_000.0, p.clone());
+            let mut out = Vec::new();
+            let mut buf = vec![0.0f32; 1024 * 2];
+            for _ in 0..60 {
+                e.process_interleaved(&mut buf, 2);
+                out.extend_from_slice(&buf);
+            }
+            out
+        };
+        let all = scenes();
+        for (k, (name, sound)) in all.iter().enumerate().step_by(4) {
+            let mut base = sound.clone();
+            base.tempo = 40.0; // plenty of notes in a short render
+            let before = render(&base);
+            let (_, look) = &all[(k + 7) % all.len()];
+            let mut after = base.clone();
+            after.copy_look(look);
+            let mut random = base.clone();
+            random.copy_look(&shuffle_look(&base, k as u64 + 1));
+            assert!(before.iter().any(|s| s.abs() > 1e-4), "{name} is silent");
+            assert!(before == render(&after), "a scene look changed the sound of {name}");
+            assert!(before == render(&random), "a random look changed the sound of {name}");
+        }
+    }
+
+    #[test]
     fn presets_saved_with_retired_names_still_load() {
         let old = [
             ("NoteRain", VisualPreset::BouncingBalls),

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.0 — streamer mode
+
+- **Streamer mode** (Settings): the look changes by itself every 1 to 120 minutes with a slow crossfade, and the sound never changes. Choose where the next look comes from (factory scene looks in order or shuffled, your presets' looks, the next visual, or random looks), how long the crossfade lasts, and whether to wait for the next unison.
+- **Next look now** button and the `N` key crossfade to the next look at any time.
+- The transport bar shows *next look in m:ss* while streamer mode is on.
+- In clean view the mouse pointer now hides once the mouse rests.
+- New test: swapping looks leaves the audio bit-for-bit identical.
+
 ## v0.8.0 — the review release
 
 Everything was reviewed: the weakest pieces were cut, the rest polished, and new ones added.

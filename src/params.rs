@@ -1007,6 +1007,14 @@ labeled_enum!(Connections {
     SyncNet => "Sync web",
 });
 
+labeled_enum!(StreamerSource {
+    Scenes => "Scene looks, in order",
+    ScenesShuffled => "Scene looks, shuffled",
+    Presets => "Your presets' looks",
+    Visuals => "Next visual only",
+    Random => "Random looks",
+});
+
 labeled_enum!(AutoChange {
     Off => "Off",
     NextVisual => "Next visual",
@@ -1172,6 +1180,16 @@ pub struct Params {
     pub show_watermark: bool,
     pub calm: bool,
     pub ui_scale: f32,
+
+    // streamer mode: change the look on a timer, never the sound
+    pub streamer: bool,
+    /// Minutes between looks (1..120).
+    pub streamer_minutes: f32,
+    pub streamer_source: StreamerSource,
+    /// Length of the crossfade between looks, in seconds.
+    pub streamer_fade: f32,
+    /// Hold the change until the pendulums next realign.
+    pub streamer_on_unison: bool,
 }
 
 impl Default for Params {
@@ -1319,8 +1337,62 @@ impl Default for Params {
             show_intro: true,
             show_watermark: true,
             calm: false,
+            streamer: false,
+            streamer_minutes: 10.0,
+            streamer_source: StreamerSource::Scenes,
+            streamer_fade: 8.0,
+            streamer_on_unison: false,
             ui_scale: 1.0,
         }
+    }
+}
+
+impl Params {
+    /// Takes everything you see from `from` and nothing you hear: used by streamer mode and
+    /// anything else that swaps looks without touching the music.
+    pub fn copy_look(&mut self, from: &Params) {
+        self.visual = from.visual;
+        self.palette = from.palette;
+        self.trail = from.trail;
+        self.glow = from.glow;
+        self.ball_size = from.ball_size;
+        self.flash = from.flash;
+        self.rotation = from.rotation;
+        self.polygon_sides = from.polygon_sides;
+        self.show_guides = from.show_guides;
+        self.amplitude = from.amplitude; // swing width on screen; the sound doesn't use it
+        self.ball_shape = from.ball_shape;
+        self.ball_style = from.ball_style;
+        self.shape_spin = from.shape_spin;
+        self.trail_style = from.trail_style;
+        self.color_mode = from.color_mode;
+        self.sparkles = from.sparkles;
+        self.sparkle_life = from.sparkle_life;
+        self.sparkle_gravity = from.sparkle_gravity;
+        self.shockwaves = from.shockwaves;
+        self.flares = from.flares;
+        self.unison_burst = from.unison_burst;
+        self.connections = from.connections;
+        self.connection_amount = from.connection_amount;
+        self.background = from.background;
+        self.bg_motion = from.bg_motion;
+        self.dust = from.dust;
+        self.vignette = from.vignette;
+        self.audio_react = from.audio_react;
+        self.kaleidoscope = from.kaleidoscope;
+        self.mirror = from.mirror;
+        self.zoom = from.zoom;
+        self.breathe = from.breathe;
+        self.auto_rotate = from.auto_rotate;
+    }
+
+    /// The streamer settings belong to the user's setup, not to a scene or preset.
+    pub fn copy_streamer_settings(&mut self, from: &Params) {
+        self.streamer = from.streamer;
+        self.streamer_minutes = from.streamer_minutes;
+        self.streamer_source = from.streamer_source;
+        self.streamer_fade = from.streamer_fade;
+        self.streamer_on_unison = from.streamer_on_unison;
     }
 }
 
@@ -1334,6 +1406,8 @@ impl Params {
         self.kaleidoscope = self.kaleidoscope.clamp(1, 12);
         self.drone_unison = self.drone_unison.clamp(1, 7);
         self.ui_scale = self.ui_scale.clamp(0.75, 1.6);
+        self.streamer_minutes = if self.streamer_minutes.is_finite() { self.streamer_minutes.clamp(1.0, 120.0).round() } else { 10.0 };
+        self.streamer_fade = if self.streamer_fade.is_finite() { self.streamer_fade.clamp(0.5, 30.0) } else { 8.0 };
         self.drone_octave = self.drone_octave.clamp(0, 6);
         self.drone_sample_root = self.drone_sample_root.clamp(0, 127);
         self.drone_grain_size = self.drone_grain_size.clamp(10.0, 2000.0);
